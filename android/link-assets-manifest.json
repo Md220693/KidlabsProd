@@ -1,0 +1,65 @@
+{
+  "migIndex": 1,
+  "data": [
+    {
+      "path": "src/fonts/opensans_bolditalic.ttf",
+      "sha1": "72068cc905085ca406e6391cc5021ac043689ade"
+    },
+    {
+      "path": "src/fonts/opensans_extrabold.ttf",
+      "sha1": "5acb1de2513aca9ce4fcf5d1e1e49aad86f1888c"
+    },
+    {
+      "path": "src/fonts/opensans_extrabolditalic.ttf",
+      "sha1": "261b15f4f19092ec5e711a4f6c030fcc1431efe4"
+    },
+    {
+      "path": "src/fonts/opensans_italic.ttf",
+      "sha1": "b8d9f5ceb1e6b3a716dab0bdd09061bbc349b41e"
+    },
+    {
+      "path": "src/fonts/opensans_light.ttf",
+      "sha1": "bf0d133b628259eca01049d30fa6316094d00bcf"
+    },
+    {
+      "path": "src/fonts/opensans_lightitalic.ttf",
+      "sha1": "f8b6e01898801a17b9bf11f6190347cd917c440d"
+    },
+    {
+      "path": "src/fonts/opensans_regular.ttf",
+      "sha1": "babe8dce93a3e48b6c3c79720a0c048e88dd1fe7"
+    },
+    {
+      "path": "src/fonts/opensans_semibold.ttf",
+      "sha1": "e256f8391718ef61f253dfb4e95bbeb3c5857afc"
+    },
+    {
+      "path": "src/fonts/opensans_semibolditalic.ttf",
+      "sha1": "b59e91cb19bc660ffbe3bd12501b4781196a8312"
+    },
+    {
+      "path": "src/fonts/open_sans_bold.ttf",
+      "sha1": "1e3704ee48b5ff7e582488ead87b05249f14dc1c"
+    },
+    {
+      "path": "src/fonts/quicksand_bold.ttf",
+      "sha1": "171c939980530054b184f11a16f4d8a16f4530b3"
+    },
+    {
+      "path": "src/fonts/quicksand_light.ttf",
+      "sha1": "ad8c5438bbea3c7e8c9f79e8d3e6a21e87212df4"
+    },
+    {
+      "path": "src/fonts/quicksand_medium.ttf",
+      "sha1": "a9e8a61db39bc1705da9724e7bff29eb4ea2f150"
+    },
+    {
+      "path": "src/fonts/quicksand_regular.ttf",
+      "sha1": "e6e740cad5285410556e1dbfddabd325f57222f4"
+    },
+    {
+      "path": "src/fonts/quicksand_semibold.ttf",
+      "sha1": "42acaf8cf0b677cbb787ba75b4f8f3bb3ba72a0c"
+    }
+  ]
+}

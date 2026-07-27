@@ -1,0 +1,106 @@
+{
+  "project_info": {
+    "project_number": "618346172031",
+    "firebase_url": "https://kid-labs-and-fun-default-rtdb.firebaseio.com",
+    "project_id": "kid-labs-and-fun",
+    "storage_bucket": "kid-labs-and-fun.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618346172031:android:59704e80e7e719c430f94a",
+        "android_client_info": {
+          "package_name": "com.alphacoders.adminchildrenevents"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7FcQxYkLdv9Q6_7sfPjqN-iAHZNvclPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618346172031:android:7780169c2e5fa48d30f94a",
+        "android_client_info": {
+          "package_name": "com.alphacoders.childrenevents"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7FcQxYkLdv9Q6_7sfPjqN-iAHZNvclPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618346172031:android:52eb52c21ba1fbb930f94a",
+        "android_client_info": {
+          "package_name": "com.kidLabs.kidlabsandfunbusiness"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7FcQxYkLdv9Q6_7sfPjqN-iAHZNvclPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618346172031:android:8b841380362f2bbe30f94a",
+        "android_client_info": {
+          "package_name": "com.kidlabsadmin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7FcQxYkLdv9Q6_7sfPjqN-iAHZNvclPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618346172031:android:38b61e4a262d4a2930f94a",
+        "android_client_info": {
+          "package_name": "com.kidlabsandfun"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7FcQxYkLdv9Q6_7sfPjqN-iAHZNvclPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
