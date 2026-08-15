@@ -6,9 +6,10 @@ export class User {
     this.id = data.id || '';
     this.email = (data.email || '').trim().toLowerCase();
     this.name = (data.name || '').trim();
+    this.fname = (data.fname || this.name.split(/\s+/)[0] || '').trim();
+    this.lname = (data.lname || this.name.split(/\s+/).slice(1).join(' ') || '').trim();
     this.phone = (data.phone || '').trim();
     this.city = (data.city || '').trim();
-    this.password = data.password || '';
     this.profileImage = data.profileImage || '';
     this.isAdmin = data.isAdmin || false;
     this.createdAt = data.createdAt || new Date().toISOString();
@@ -39,9 +40,10 @@ export class User {
     return {
       email: this.email,
       name: this.name,
+      fname: this.fname,
+      lname: this.lname,
       phone: this.phone,
       city: this.city,
-      password: this.password,
       profileImage: this.profileImage,
       isAdmin: this.isAdmin,
       createdAt: this.createdAt,

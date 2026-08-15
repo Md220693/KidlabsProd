@@ -22,7 +22,6 @@ import {COLORS, FONTS, FONT_SIZES, SPACING, BORDER_RADIUS, SHADOWS} from '../con
 import {images} from '../assets';
 import { AuthService, checkFirebaseConnection } from '../services';
 import { useAuth } from '../contexts/AuthContext';
-import AdminSetup from '../services/AdminSetup';
 import { FloatingLanguageSwitcher } from '../components';
 
 const { width, height } = Dimensions.get('window');
@@ -85,9 +84,12 @@ const LoginScreen = ({navigation}) => {
   const handleLoginError = (result) => {
     switch (result.code) {
       case 'INVALID_EMAIL':
+      case 'auth/invalid-email':
         setErrors({ email: result.message });
         break;
       case 'INVALID_PASSWORD':
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
         setErrors({ password: result.message });
         break;
       case 'INVALID_EMAIL_FORMAT':
@@ -118,12 +120,8 @@ const LoginScreen = ({navigation}) => {
     try {
       console.log('🔐 Attempting login with email:', email.trim());
       
-      // Ensure admin exists in database first
-      const setupResult = await AdminSetup.ensureAdminExists(email.trim(), password);
-      console.log('Admin setup result:', setupResult);
-      
-      // Use the main AuthService for login
-      const result = await AuthService.adminLogin(email.trim(), password);
+      // Firebase Authentication verifies the account created on Sign Up.
+      const result = await AuthService.loginUser(email.trim(), password);
       console.log('Login result:', result);
       
       if (result.success) {
@@ -149,8 +147,15 @@ const LoginScreen = ({navigation}) => {
           Alert.alert('Error', 'Failed to save login data. Please try again.');
         }
       } else {
-        console.log('❌ Login failed:', result.message);
+        console.error('Firebase login failed in screen:', {
+          code: result.firebaseCode || result.code,
+          message: result.error || result.message,
+        });
         handleLoginError(result);
+        Alert.alert(
+          'Firebase Sign-in Error',
+          `Code: ${result.firebaseCode || result.code}\n${result.error || result.message}`,
+        );
       }
     } catch (error) {
       console.error('❌ Login error:', error);

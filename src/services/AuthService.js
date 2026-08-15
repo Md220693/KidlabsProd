@@ -1,5 +1,5 @@
 import { ref, get, set, push, update } from '@react-native-firebase/database';
-import { database, checkFirebaseConnection, getServerTimestamp } from './firebase';
+import { auth, database, checkFirebaseConnection, getServerTimestamp } from './firebase';
 import { User } from '../models/User';
 
 class AuthService {
@@ -57,39 +57,10 @@ class AuthService {
         };
       }
 
-      const isConnected = await checkFirebaseConnection();
-      if (!isConnected) {
-        return {
-          success: false,
-          message: 'Unable to connect to server. Please check your internet connection.',
-          code: 'NETWORK_ERROR',
-        };
-      }
-
-      // Ensure email is not already registered
-      const usersRef = ref(database, 'Users');
-      const snapshot = await get(usersRef);
-
-      if (snapshot.exists()) {
-        let emailTaken = false;
-        snapshot.forEach(child => {
-          const existing = child.val();
-          if (existing?.email?.toLowerCase() === email) {
-            emailTaken = true;
-          }
-        });
-
-        if (emailTaken) {
-          return {
-            success: false,
-            message: 'An account with this email already exists',
-            code: 'EMAIL_EXISTS',
-          };
-        }
-      }
-
-      const newUserRef = push(usersRef);
-      const userId = newUserRef.key;
+      // Firebase Authentication owns the password and guarantees unique emails.
+      // Do not store passwords in Realtime Database.
+      const credential = await auth().createUserWithEmailAndPassword(email, password);
+      const userId = credential.user.uid;
 
       const user = new User({
         id: userId,
@@ -97,30 +68,141 @@ class AuthService {
         email,
         phone,
         city,
-        password,
         isAdmin: false,
         createdAt: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });
 
-      await set(newUserRef, {
-        ...user.toFirebaseObject(),
-        createdAt: getServerTimestamp(),
-        lastUpdated: getServerTimestamp(),
-      });
+      let profileSaved = true;
+      try {
+        await set(ref(database, `Users/${userId}`), {
+          ...user.toFirebaseObject(),
+          createdAt: getServerTimestamp(),
+          lastUpdated: getServerTimestamp(),
+        });
+      } catch (profileError) {
+        // Authentication is already successful. Keep that account valid even
+        // when database rules prevent writing the optional profile.
+        profileSaved = false;
+        console.error('Firebase profile save failed after sign-up:', {
+          code: profileError.code,
+          message: profileError.message,
+        });
+      }
 
       return {
         success: true,
         message: 'Account created successfully',
         code: 'REGISTER_SUCCESS',
+        profileSaved,
         user: user.toPublicObject(),
       };
     } catch (error) {
       console.error('Register user error:', error);
+
+      const authErrors = {
+        'auth/email-already-in-use': {
+          message: 'An account with this email already exists',
+          code: 'EMAIL_EXISTS',
+        },
+        'auth/invalid-email': {
+          message: 'Please enter a valid email address',
+          code: 'INVALID_EMAIL_FORMAT',
+        },
+        'auth/weak-password': {
+          message: 'Password must be at least 6 characters',
+          code: 'WEAK_PASSWORD',
+        },
+        'auth/operation-not-allowed': {
+          message: 'Email/password sign-up is not enabled in Firebase yet',
+          code: 'AUTH_NOT_ENABLED',
+        },
+      };
+
+      if (authErrors[error.code]) {
+        return { success: false, ...authErrors[error.code] };
+      }
+
       return {
         success: false,
         message: 'Could not create account. Please try again.',
         code: 'UNKNOWN_ERROR',
+        error: error.message,
+      };
+    }
+  }
+
+  /**
+   * Sign in an account created through Firebase Authentication.
+   * @param {string} email
+   * @param {string} password
+   * @returns {Promise<Object>} Sign-in result with the user's database profile.
+   */
+  static async loginUser(email, password) {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+
+    try {
+      if (!normalizedEmail || !password) {
+        return {
+          success: false,
+          message: 'Email and password are required',
+          code: 'MISSING_CREDENTIALS',
+        };
+      }
+
+      const credential = await auth().signInWithEmailAndPassword(normalizedEmail, password);
+      const userId = credential.user.uid;
+      let profile = {};
+      try {
+        const profileSnapshot = await get(ref(database, `Users/${userId}`));
+        profile = profileSnapshot.val() || {};
+      } catch (profileError) {
+        console.warn('Firebase profile could not be read after sign-in:', {
+          code: profileError.code,
+          message: profileError.message,
+        });
+      }
+
+      await update(ref(database, `Users/${userId}`), {
+        lastLoginAt: getServerTimestamp(),
+      }).catch(error => {
+        console.warn('Firebase profile login timestamp could not be updated:', error.code, error.message);
+      });
+
+      return {
+        success: true,
+        message: 'Login successful',
+        code: 'LOGIN_SUCCESS',
+        user: new User({
+          ...profile,
+          id: userId,
+          email: credential.user.email || normalizedEmail,
+          lastLoginAt: new Date().toISOString(),
+        }).toPublicObject(),
+      };
+    } catch (error) {
+      // These logs appear in the Metro terminal / Android Logcat for diagnosis.
+      console.error('Firebase sign-in failed:', {
+        code: error.code,
+        message: error.message,
+        nativeErrorCode: error.nativeErrorCode,
+      });
+
+      const errors = {
+        'auth/invalid-credential': 'Email or password is incorrect.',
+        'auth/user-not-found': 'No Firebase account exists for this email.',
+        'auth/wrong-password': 'Email or password is incorrect.',
+        'auth/invalid-email': 'Please enter a valid email address.',
+        'auth/user-disabled': 'This Firebase account has been disabled.',
+        'auth/too-many-requests': 'Too many attempts. Please try again later.',
+        'auth/network-request-failed': 'Network error. Please check your internet connection.',
+      };
+
+      return {
+        success: false,
+        message: errors[error.code] || 'Firebase sign-in failed. Check the Metro log for details.',
+        code: error.code || 'UNKNOWN_ERROR',
+        firebaseCode: error.code,
         error: error.message,
       };
     }
@@ -291,20 +373,11 @@ class AuthService {
    * Logout (placeholder for future implementation)
    */
   static async logout() {
-    try {
-      // Clear any stored authentication data
-      // For now, just return success
-      return {
-        success: true,
-        message: 'Logged out successfully'
-      };
-    } catch (error) {
-      console.error('Logout error:', error);
-      return {
-        success: false,
-        message: 'Logout failed'
-      };
-    }
+    await auth().signOut();
+    return {
+      success: true,
+      message: 'Logged out successfully'
+    };
   }
 }
 

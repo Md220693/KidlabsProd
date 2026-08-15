@@ -81,10 +81,6 @@ const CreateAccountScreen = ({ navigation }) => {
       next.phone = 'Enter a valid phone number';
     }
 
-    if (!form.city.trim()) {
-      next.city = 'City is required';
-    }
-
     if (!form.password) {
       next.password = 'Password is required';
     } else if (form.password.length < 6) {
@@ -123,7 +119,9 @@ const CreateAccountScreen = ({ navigation }) => {
       if (result.success) {
         Alert.alert(
           'Welcome to KidLabs',
-          'Your account is ready. Sign in to continue.',
+          result.profileSaved === false
+            ? 'Your Firebase account is ready. Profile details could not be saved because of database permissions, but you can sign in.'
+            : 'Your account is ready. Sign in to continue.',
           [
             {
               text: 'Sign In',
@@ -132,6 +130,10 @@ const CreateAccountScreen = ({ navigation }) => {
           ],
         );
       } else {
+        console.error('Firebase sign-up failed:', {
+          code: result.firebaseCode || result.code,
+          message: result.error || result.message,
+        });
         if (result.code === 'EMAIL_EXISTS') {
           setErrors({ email: result.message });
         } else if (result.code === 'INVALID_PHONE') {
@@ -139,12 +141,22 @@ const CreateAccountScreen = ({ navigation }) => {
         } else if (result.code === 'WEAK_PASSWORD') {
           setErrors({ password: result.message });
         } else {
-          Alert.alert('Could not create account', result.message || 'Please try again.');
+          Alert.alert(
+            'Firebase Sign-up Error',
+            `Code: ${result.firebaseCode || result.code}\n${result.error || result.message || 'Please try again.'}`,
+          );
         }
       }
     } catch (error) {
-      console.error('Create account error:', error);
-      Alert.alert('Error', 'Something went wrong. Please try again.');
+      console.error('Unexpected sign-up error:', {
+        code: error.code,
+        message: error.message,
+        nativeErrorCode: error.nativeErrorCode,
+      });
+      Alert.alert(
+        'Firebase Sign-up Error',
+        `Code: ${error.code || 'UNKNOWN_ERROR'}\n${error.message || 'Something went wrong. Please try again.'}`,
+      );
     } finally {
       setLoading(false);
     }
