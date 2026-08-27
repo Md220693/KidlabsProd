@@ -1,0 +1,44 @@
+{
+  "rules": {
+    "Users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || auth.uid === $uid)"
+      }
+    },
+    "Organizers": {
+      "$organizerId": {
+        ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))",
+        "members": {
+          "$memberId": {
+            ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
+            ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))"
+          }
+        },
+        "subscription": {
+          ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
+          ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))"
+        }
+      }
+    },
+    "Events": {
+      "$eventId": {
+        ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val())",
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val() && (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' || root.child('Users').child(auth.uid).child('role').val() === 'team_member')))"
+      }
+    },
+    "BookedEvents": {
+      "$eventId": {
+        ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val())",
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val())"
+      }
+    },
+    "OrganizerInvitations": {
+      "$organizerId": {
+        ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId)",
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))"
+      }
+    }
+  }
+}

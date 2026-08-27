@@ -24,6 +24,7 @@ import { images } from '../assets';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import UserService from '../services/UserService';
+import { canManageSubscription, canManageTeam, canManageBilling, canManageOrganization } from '../constants/accessControl';
 
 const { width, height } = Dimensions.get('window');
 
@@ -269,7 +270,6 @@ const ProfileScreen = ({ navigation }) => {
             
             <Text style={{
    fontSize: FONT_SIZES.lg,
-   fontFamily: 'Poppins-Light',
    color: COLORS.white,
    fontFamily: 'Poppins-Medium',
    textAlign: 'center',
@@ -399,7 +399,13 @@ const ProfileScreen = ({ navigation }) => {
                 <View style={styles.infoContent}>
                   <Text style={styles.infoLabel}>Account Type</Text>
                   <Text style={styles.infoValue}>
-                    {user?.isAdmin ? 'Administrator' : 'User'}
+                    {user?.role === 'super_admin'
+                      ? 'Super Admin'
+                      : user?.role === 'organizer_admin'
+                        ? 'Organizer Admin'
+                        : user?.role === 'team_member'
+                          ? 'Team Member'
+                          : 'User'}
                   </Text>
                 </View>
               </View>
@@ -444,6 +450,15 @@ const ProfileScreen = ({ navigation }) => {
         </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {(canManageSubscription(user) || canManageTeam(user) || canManageBilling(user) || canManageOrganization(user)) && (
+        <View style={styles.managementButtons}>
+          {canManageSubscription(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('Subscription')}><Text style={styles.managementButtonText}>Subscription & Billing</Text></TouchableOpacity>}
+          {canManageBilling(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('Billing')}><Text style={styles.managementButtonText}>Billing</Text></TouchableOpacity>}
+          {canManageTeam(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('TeamManagement')}><Text style={styles.managementButtonText}>Team Management</Text></TouchableOpacity>}
+          {canManageOrganization(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('OrganizationSettings')}><Text style={styles.managementButtonText}>Organization Settings</Text></TouchableOpacity>}
+        </View>
+      )}
 
       {/* Action Buttons */}
       <View style={styles.actionButtons}>
@@ -577,7 +592,6 @@ const styles = StyleSheet.create({
   },
   imageHint: {
     fontSize: FONT_SIZES.lg,
-    fontFamily: 'Poppins-Light',
     color: COLORS.white,
     fontFamily: 'Poppins-Medium',
     textAlign: 'center',
@@ -693,6 +707,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
+  managementButtons: { paddingHorizontal: SPACING.lg, gap: SPACING.sm, marginBottom: SPACING.sm },
+  managementButton: { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.primary, borderRadius: BORDER_RADIUS.md, padding: SPACING.md, alignItems: 'center' },
+  managementButtonText: { color: COLORS.primary, fontFamily: 'Poppins-SemiBold' },
   saveButton: {
     flexDirection: 'row',
     justifyContent: 'center',

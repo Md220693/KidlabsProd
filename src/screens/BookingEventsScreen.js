@@ -93,11 +93,6 @@ const BookingEventsScreen = ({ navigation }) => {
   const [isFiltering, setIsFiltering] = useState(false); // Track filtering operations
   const [filterMessage, setFilterMessage] = useState(''); // Filter message
 
-  // Determine the user ID for filtering bookings
-  // For admin users, pass null to get all bookings
-  // For regular users, pass their user ID to get only their bookings
-  const userId = user?.isAdmin ? null : user?.id;
-
   // Use the comprehensive booking hook
   const {
     bookings,
@@ -122,7 +117,7 @@ const BookingEventsScreen = ({ navigation }) => {
     hasBookings,
     isEmpty,
     hasFiltersApplied
-  } = useBookedEvents({}, userId);
+  } = useBookedEvents({}, user);
 
   // Event handlers
   const handleBookingPress = useCallback((booking) => {
@@ -261,7 +256,7 @@ const BookingEventsScreen = ({ navigation }) => {
       setFilterMessage('');
       console.error('Filter error:', error);
     }
-  }, [updateFilters, updateSortBy]);
+  }, [updateFilters, updateSortBy, t]);
 
   // Handle showing all bookings
   const handleShowAll = useCallback(async () => {
@@ -285,7 +280,7 @@ const BookingEventsScreen = ({ navigation }) => {
       setFilterMessage('');
       console.error('Show all error:', error);
     }
-  }, [clearFilters, updateSortBy]);
+  }, [clearFilters, updateSortBy, t]);
 
   // Render functions
   const renderBookingItem = useCallback(({ item }) => (
@@ -296,11 +291,11 @@ const BookingEventsScreen = ({ navigation }) => {
       onPaymentUpdate={(status) => handlePaymentUpdate(item, status)}
       onCancel={(reason) => handleCancelBooking(item, reason)}
       onViewDetails={handleViewDetails}
-      isUserView={!user?.isAdmin}
+      isUserView={user?.role !== 'super_admin' && user?.role !== 'organizer_admin'}
       isExpanded={expandedCardId === item.id}
       onToggleExpand={handleToggleExpand}
     />
-  ), [handleBookingPress, handleStatusUpdate, handlePaymentUpdate, handleCancelBooking, handleViewDetails, user?.isAdmin, expandedCardId, handleToggleExpand]);
+  ), [handleBookingPress, handleStatusUpdate, handlePaymentUpdate, handleCancelBooking, handleViewDetails, user?.role, expandedCardId, handleToggleExpand]);
 
   const keyExtractor = useCallback((item, index) =>
     `${item.eventId}-${item.id || index}`, []);
@@ -403,10 +398,10 @@ const BookingEventsScreen = ({ navigation }) => {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ flexDirection: 'column' }}>
               <Text style={styles.headerTitle}>
-                {user?.isAdmin ? t('bookings.title') : t('bookings.myBookings')}
+                {user?.role === 'legacy' ? t('bookings.myBookings') : t('bookings.title')}
               </Text>
               <Text style={styles.headerSubtitle}>
-                {user?.isAdmin ? t('bookings.subtitle') : t('bookings.myBookingsSubtitle')}
+                {user?.role === 'legacy' ? t('bookings.myBookingsSubtitle') : t('bookings.subtitle')}
               </Text>
             </View>
             {/* <View style={[{ marginLeft: 'auto' }]}>

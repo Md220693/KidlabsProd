@@ -2,6 +2,8 @@ import { ref, get, query, orderByChild, equalTo, push, set, update, remove, onVa
 import { database, getServerTimestamp, createRealTimeListener } from './firebase';
 import { Booking } from '../models/Booking';
 import EventService from './EventService';
+import OrganizationService from './OrganizationService';
+import { canAccessOrganizerData, getRole, ROLES } from '../constants/accessControl';
 
 class BookingService {
   /**
@@ -10,7 +12,7 @@ class BookingService {
    * @param {Object} filters - Additional filter options
    * @returns {Promise<Object>} - User's bookings array or error
    */
-  static async getUserBookings(userId, filters = {}) {
+  static async getUserBookings(userId, filters = {}, actor = null) {
     try {
       console.log(`BookingService: Getting bookings for user: ${userId}`);
       
@@ -23,7 +25,7 @@ class BookingService {
       }
 
       // Get all events first to collect user's bookings
-      const eventsData = await EventService.getAllEvents();
+      const eventsData = await EventService.getAllEvents(actor);
       if (!eventsData || eventsData.length === 0) {
         console.log('BookingService: No events found');
         return {
@@ -175,12 +177,12 @@ class BookingService {
    * @param {Object} filters - Filter options
    * @returns {Promise<Object>} - Bookings array or error
    */
-  static async getAllBookings(filters = {}) {
+  static async getAllBookings(filters = {}, actor = null) {
     try {
       console.log('BookingService: Getting all bookings...');
       
       // Get all events first to collect their bookings
-      const eventsData = await EventService.getAllEvents();
+      const eventsData = await EventService.getAllEvents(actor);
       if (!eventsData || eventsData.length === 0) {
         console.log('BookingService: No events found');
         return {
@@ -370,8 +372,12 @@ class BookingService {
    * @param {string} eventId - Event ID
    * @returns {Promise<Object>} - Event bookings or error
    */
-  static async getEventBookings(eventId) {
+  static async getEventBookings(eventId, actor = null) {
     try {
+      const event = await EventService.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: 'Access denied', bookings: [] };
+      }
       const bookingsRef = ref(database, `BookedEvents/${eventId}`);
       const snapshot = await get(bookingsRef);
       
@@ -420,8 +426,12 @@ class BookingService {
    * @param {string} bookingId - Booking ID
    * @returns {Promise<Object>} - Booking data or error
    */
-  static async getBookingById(eventId, bookingId) {
+  static async getBookingById(eventId, bookingId, actor = null) {
     try {
+      const event = await EventService.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: 'Access denied' };
+      }
       const bookingRef = ref(database, `BookedEvents/${eventId}/${bookingId}`);
       const snapshot = await get(bookingRef);
       
@@ -455,8 +465,12 @@ class BookingService {
    * @param {string} reason - Reason for status change
    * @returns {Promise<Object>} - Update result
    */
-  static async updateBookingStatus(eventId, bookingId, status, reason = '') {
+  static async updateBookingStatus(eventId, bookingId, status, reason = '', actor = null) {
     try {
+      const event = await EventService.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: 'Access denied' };
+      }
       const updates = {
         status,
         updatedAt: getServerTimestamp()
@@ -492,8 +506,12 @@ class BookingService {
    * @param {string} paymentMethod - Payment method
    * @returns {Promise<Object>} - Update result
    */
-  static async updatePaymentStatus(eventId, bookingId, paymentStatus, paymentMethod = '') {
+  static async updatePaymentStatus(eventId, bookingId, paymentStatus, paymentMethod = '', actor = null) {
     try {
+      const event = await EventService.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: 'Access denied' };
+      }
       const updates = {
         paymentStatus,
         updatedAt: getServerTimestamp()
@@ -528,9 +546,9 @@ class BookingService {
    * @param {string} reason - Cancellation reason
    * @returns {Promise<Object>} - Cancellation result
    */
-  static async cancelBooking(eventId, bookingId, reason = '') {
+  static async cancelBooking(eventId, bookingId, reason = '', actor = null) {
     try {
-      const bookingResult = await this.getBookingById(eventId, bookingId);
+      const bookingResult = await this.getBookingById(eventId, bookingId, actor);
       if (!bookingResult.success) {
         return bookingResult;
       }
@@ -572,9 +590,9 @@ class BookingService {
    * Get booking statistics
    * @returns {Promise<Object>} - Statistics data
    */
-  static async getBookingStatistics() {
+  static async getBookingStatistics(actor = null) {
     try {
-      const result = await this.getAllBookings();
+      const result = await this.getAllBookings({}, actor);
       
       if (!result.success) {
         return result;
@@ -856,28 +874,32 @@ class BookingService {
    * @param {Object} bookingData - Booking data
    * @returns {Promise<Object>} - Creation result
    */
-  static async createBooking(eventId, bookingData) {
+  static async createBooking(eventId, bookingData, actor = null) {
     try {
       // Get event details
-      const event = await EventService.getEventById(eventId);
-      if (!event) {
-        return {
-          success: false,
-          message: 'Event not found'
-        };
+      const event = await EventService.getEvent(eventId);
+      if (!event) return { success: false, message: 'Event not found' };
+      if (getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: 'Access denied' };
       }
 
       // Calculate total amount using exact field names
       const adultPrice = parseFloat(event.price) || 0;
       const kidPrice = parseFloat(event.kidprice) || 0;
-      const totalAmount = (bookingData.numberOfAdults * adultPrice) + 
-                         (bookingData.numberOfKids * kidPrice);
+      const totalAmount = ((bookingData.numberOfAdults || 0) * adultPrice) + 
+                         ((bookingData.numberOfKids || 0) * kidPrice);
+      const subscription = await OrganizationService.getSubscription(event.organizerId);
+      const commissionRate = subscription.commission ?? 0.1;
+      const commissionAmount = totalAmount * commissionRate;
 
       // Create booking object with exact field mapping
       const booking = new Booking({
         ...bookingData,
         eventId,
         totalAmount,
+        commissionRate,
+        commissionAmount,
+        netAmount: totalAmount - commissionAmount,
         eventTitle: event.name, // Use exact field name
         eventLocation: event.address, // Use exact field name
         eventCity: event.city,

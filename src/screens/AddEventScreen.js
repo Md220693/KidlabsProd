@@ -25,15 +25,19 @@ import { images } from '../assets';
 import { EventService } from '../services';
 import ImageUploadService from '../services/ImageUploadService';
 import { Event } from '../models/Event';
+import { useAuth } from '../contexts/AuthContext';
 import { parseDateString, formatDateForAPI, formatDateForDisplay, getNextValidDate } from '../utils/DateUtils';
 import FloatingLanguageSwitcher from '../components/FloatingLanguageSwitcher';
 import { useLanguage } from '../contexts/LanguageContext';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { htmlToText, stripHtml } from '../utils/textUtils';
+import { canCreateEvent } from '../constants/accessControl';
+import OrganizationService from '../services/OrganizationService';
 
 const { width, height } = Dimensions.get('window');
 
 const AddEventScreen = ({ navigation, route }) => {
+  const { user } = useAuth();
   const { t } = useTranslation();
   const { translate } = useLanguage();
 
@@ -97,6 +101,43 @@ const AddEventScreen = ({ navigation, route }) => {
   const eventCategories = EventService.getEventCategories();
   const ageGroups = EventService.getAgeGroups();
 
+  useEffect(() => {
+    if (!isEditing && user && !canCreateEvent(user)) {
+      Alert.alert('Access denied', 'You do not have permission to create events.');
+      navigation.replace('Unauthorized', {
+        message: 'You do not have permission to create events.',
+      });
+    }
+  }, [isEditing, navigation, user]);
+
+  useEffect(() => {
+    if (isEditing || !user?.id) {
+      return;
+    }
+
+    let isActive = true;
+
+    const checkEventLimit = async () => {
+      const access = await OrganizationService.assertEventCreationAllowed(user);
+      if (!isActive || access.allowed) {
+        return;
+      }
+
+      Alert.alert('Upgrade required', access.message, [
+        {
+          text: 'OK',
+          onPress: () => navigation.goBack(),
+        },
+      ]);
+    };
+
+    checkEventLimit();
+
+    return () => {
+      isActive = false;
+    };
+  }, [isEditing, navigation, user]);
+
   // Initialize existing images when editing (removed automatic permission request)
   useEffect(() => {
     // Initialize existing images when editing
@@ -109,7 +150,7 @@ const AddEventScreen = ({ navigation, route }) => {
       setExistingImages(images);
       console.log("Initialized existing images:", images);
     }
-  }, []);
+  }, [event, isEditing]);
 
   /**
    * Check and request camera and gallery permissions using PermissionUtils
@@ -322,6 +363,14 @@ const AddEventScreen = ({ navigation, route }) => {
       return;
     }
 
+    if (!isEditing) {
+      const access = await OrganizationService.assertEventCreationAllowed(user);
+      if (!access.allowed) {
+        Alert.alert('Upgrade required', access.message);
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -333,11 +382,12 @@ const AddEventScreen = ({ navigation, route }) => {
           event.id,
           eventData,
           selectedImages, // Pass array of new images
-          existingImages  // Pass array of existing images to keep
+          existingImages, // Pass array of existing images to keep
+          user,
         );
       } else {
         // Create new event with multiple images
-        result = await EventService.createEvent(eventData, selectedImages);
+          result = await EventService.createEvent(eventData, selectedImages, user);
       }
 
       if (result.success) {

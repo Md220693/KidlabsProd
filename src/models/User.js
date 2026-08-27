@@ -12,6 +12,8 @@ export class User {
     this.city = (data.city || '').trim();
     this.profileImage = data.profileImage || '';
     this.isAdmin = data.isAdmin || false;
+    this.role = data.role || (this.isAdmin ? 'super_admin' : 'legacy');
+    this.organizerId = data.organizerId || '';
     this.createdAt = data.createdAt || new Date().toISOString();
     this.lastLoginAt = data.lastLoginAt || null;
     this.lastUpdated = data.lastUpdated || new Date().toISOString();
@@ -46,6 +48,8 @@ export class User {
       city: this.city,
       profileImage: this.profileImage,
       isAdmin: this.isAdmin,
+      role: this.role,
+      organizerId: this.organizerId,
       createdAt: this.createdAt,
       lastLoginAt: this.lastLoginAt,
       lastUpdated: this.lastUpdated,
@@ -64,6 +68,8 @@ export class User {
       city: this.city,
       profileImage: this.profileImage,
       isAdmin: this.isAdmin,
+      role: this.role,
+      organizerId: this.organizerId,
       createdAt: this.createdAt,
       lastLoginAt: this.lastLoginAt,
     };

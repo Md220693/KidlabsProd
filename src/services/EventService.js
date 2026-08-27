@@ -1,6 +1,16 @@
 import { ref, get, set, push, update, remove } from '@react-native-firebase/database';
 import { database, getServerTimestamp, createRealTimeListener, getDBRef, storage } from './firebase';
 import { Event } from '../models/Event';
+import OrganizationService from './OrganizationService';
+import {
+  canCreateEvent,
+  canDeleteEvent,
+  canEditEvent,
+  canCancelEvent,
+  canAccessOrganizerData,
+  getRole,
+  ROLES,
+} from '../constants/accessControl';
 
 class EventService {
   /**
@@ -9,8 +19,24 @@ class EventService {
    * @param {Array|Object} imageFiles - Image file(s) from image picker (single or array)
    * @returns {Promise<Object>} Creation result with success flag and event ID
    */
-  static async createEvent(eventData, imageFiles = null) {
+  static async createEvent(eventData, imageFiles = null, actor = null) {
     try {
+      if (!canCreateEvent(actor)) {
+        return { success: false, message: 'You do not have permission to create events.' };
+      }
+      const access = await OrganizationService.assertEventCreationAllowed(actor);
+      if (!access.allowed) {
+        return { success: false, message: access.message };
+      }
+
+      const targetOrganizerId = actor?.organizerId || eventData.organizerId || '';
+      if (actor && getRole(actor) !== ROLES.SUPER_ADMIN && !targetOrganizerId) {
+        return {
+          success: false,
+          message: 'Organizer account not found for the current user.',
+        };
+      }
+
       // Validate event data
       const validation = eventData.validate();
       if (!validation.isValid) {
@@ -36,8 +62,22 @@ class EventService {
       const eventsRef = ref(database, 'Events');
       const newEventRef = push(eventsRef);
       
-      const eventFirebaseData = eventData.toFirebaseObject();
+      const eventFirebaseData = {
+        ...eventData.toFirebaseObject(),
+        organizerId: targetOrganizerId,
+        createdBy: actor?.id || '',
+        createdAt: getServerTimestamp(),
+        lastUpdated: getServerTimestamp(),
+        status: eventData.status || 'published',
+      };
       await set(newEventRef, eventFirebaseData);
+
+      if (targetOrganizerId) {
+        await set(ref(database, `Organizers/${targetOrganizerId}/events/${newEventRef.key}`), {
+          eventId: newEventRef.key,
+          createdAt: getServerTimestamp(),
+        }).catch(() => {});
+      }
       
       console.log('Event created successfully with ID:', newEventRef.key);
       console.log('Firebase data:', eventFirebaseData);
@@ -66,8 +106,11 @@ class EventService {
    * @param {Array} existingImages - Array of existing image URLs to keep
    * @returns {Promise<Object>} Update result with success flag
    */
-  static async updateEvent(eventId, eventData, newImageFiles = null, existingImages = []) {
+  static async updateEvent(eventId, eventData, newImageFiles = null, existingImages = [], actor = null) {
     try {
+      if (!canEditEvent(actor)) {
+        return { success: false, message: 'You do not have permission to edit events.' };
+      }
       if (!eventId) {
         return {
           success: false,
@@ -93,6 +136,9 @@ class EventService {
           message: 'Event not found'
         };
       }
+      if (!canAccessOrganizerData(actor, existingEvent.organizerId)) {
+        return { success: false, message: "You cannot edit another organizer's event." };
+      }
 
       // Handle multiple image updates
       const finalImageUrls = await this.updateEventImages(
@@ -112,7 +158,11 @@ class EventService {
 
       // Update event in Firebase
       const eventRef = ref(database, `Events/${eventId}`);
-      const eventFirebaseData = eventData.toFirebaseObject();
+      const eventFirebaseData = {
+        ...eventData.toFirebaseObject(),
+        organizerId: existingEvent.organizerId || actor?.organizerId || '',
+        lastUpdated: getServerTimestamp(),
+      };
       
       await update(eventRef, eventFirebaseData);
       
@@ -138,19 +188,67 @@ class EventService {
    * @param {string} eventId - Event ID to delete
    * @returns {Promise<boolean>} Success status
    */
-  static async deleteEvent(eventId) {
+  static async deleteEvent(eventId, actor = null) {
     try {
+      if (!canDeleteEvent(actor)) {
+        return { success: false, message: 'You do not have permission to delete events.' };
+      }
+      const existingEvent = await this.getEvent(eventId);
+      if (!canAccessOrganizerData(actor, existingEvent?.organizerId)) {
+        return { success: false, message: "You cannot delete another organizer's event." };
+      }
       // Delete event and all its bookings in a batch operation
       const updates = {};
       updates[`Events/${eventId}`] = null;
       updates[`BookedEvents/${eventId}`] = null;
+      if (existingEvent?.organizerId) {
+        updates[`Organizers/${existingEvent.organizerId}/events/${eventId}`] = null;
+      }
       
       await update(getDBRef(), updates);
       console.log('Event deleted:', eventId);
-      return true;
+      return { success: true, message: 'Event deleted successfully' };
     } catch (error) {
       console.error('Error deleting event:', error);
-      throw new Error('Failed to delete event');
+      return { success: false, message: 'Failed to delete event' };
+    }
+  }
+
+  /**
+   * Cancel an event according to permission rules
+   * @param {string} eventId - Event ID
+   * @param {Object} actor - Current user
+   * @returns {Promise<Object>} Cancellation result
+   */
+  static async cancelEvent(eventId, actor = null) {
+    try {
+      const event = await this.getEvent(eventId);
+      if (!event) {
+        return { success: false, message: 'Event not found' };
+      }
+
+      if (!canCancelEvent(actor)) {
+        return { success: false, message: 'You do not have permission to cancel events.' };
+      }
+
+      if (getRole(actor) === ROLES.TEAM_MEMBER && event.status === 'published') {
+        return { success: false, message: 'Team members cannot cancel published events.' };
+      }
+
+      if (!canAccessOrganizerData(actor, event.organizerId)) {
+        return { success: false, message: "You cannot cancel another organizer's event." };
+      }
+
+      await update(ref(database, `Events/${eventId}`), {
+        status: 'cancelled',
+        cancelledAt: getServerTimestamp(),
+        lastUpdated: getServerTimestamp(),
+      });
+
+      return { success: true, message: 'Event cancelled successfully' };
+    } catch (error) {
+      console.error('Error cancelling event:', error);
+      return { success: false, message: 'Failed to cancel event' };
     }
   }
 
@@ -207,7 +305,7 @@ class EventService {
    * Get all events (one-time fetch) with proper field mapping
    * @returns {Promise<Array>} Array of Event instances
    */
-  static async getAllEvents() {
+  static async getAllEvents(actor = null) {
     try {
       const eventsRef = ref(database, 'Events');
       const snapshot = await get(eventsRef);
@@ -221,7 +319,10 @@ class EventService {
         });
         
         // Sort by lastUpdated timestamp, then by creation order
-        return events.sort((a, b) => {
+        const scopedEvents = !actor || getRole(actor) === ROLES.SUPER_ADMIN
+          ? events
+          : events.filter(event => canAccessOrganizerData(actor, event.organizerId));
+        return scopedEvents.sort((a, b) => {
           if (a.lastUpdated && b.lastUpdated) {
             return b.lastUpdated - a.lastUpdated;
           }
@@ -244,7 +345,7 @@ class EventService {
    * @param {Function} errorCallback - Error callback function
    * @returns {Function} Unsubscribe function
    */
-  static listenToEvents(callback, errorCallback = null) {
+  static listenToEvents(callback, errorCallback = null, actor = null) {
     console.log('Setting up real-time events listener...');
     
     return createRealTimeListener(
@@ -274,7 +375,7 @@ class EventService {
           });
           
           console.log(`Real-time events update: ${sortedEvents.length} events`);
-          callback(sortedEvents);
+          callback(!actor || getRole(actor) === ROLES.SUPER_ADMIN ? sortedEvents : sortedEvents.filter(event => canAccessOrganizerData(actor, event.organizerId)));
         } else {
           console.log('No events found');
           callback([]);
@@ -290,15 +391,36 @@ class EventService {
    * @param {Object} bookingData - Booking data
    * @returns {Promise<string>} Booking ID
    */
-  static async createBooking(eventId, bookingData) {
+  static async createBooking(eventId, bookingData, actor = null) {
     try {
+      const event = await this.getEvent(eventId);
+      if (!event) {
+        throw new Error('Event not found');
+      }
+
+      if (getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        throw new Error('You cannot create bookings for another organizer.');
+      }
+
       const bookingRef = push(ref(database, `BookedEvents/${eventId}`));
+      const adultPrice = (parseFloat(bookingData.numberOfAdults || 0) || 0) * (parseFloat(event.price) || 0);
+      const kidPrice = (parseFloat(bookingData.numberOfKids || 0) || 0) * (parseFloat(event.kidprice) || 0);
+      const totalAmount = adultPrice + kidPrice;
+      const subscription = await OrganizationService.getSubscription(event.organizerId);
+      const commissionRate = subscription.commission ?? 0.1;
+      const commissionAmount = totalAmount * commissionRate;
       
       const bookingWithTimestamp = {
         ...bookingData,
         bookedAt: getServerTimestamp(),
         status: 'confirmed',
         statusUpdatedAt: getServerTimestamp(),
+        eventId,
+        organizerId: event.organizerId || '',
+        totalAmount,
+        commissionRate,
+        commissionAmount,
+        netAmount: totalAmount - commissionAmount,
       };
       
       await set(bookingRef, bookingWithTimestamp);
@@ -315,8 +437,12 @@ class EventService {
    * @param {string} eventId - Event ID
    * @returns {Promise<Array>} Array of bookings
    */
-  static async getEventBookings(eventId) {
+  static async getEventBookings(eventId, actor = null) {
     try {
+      const event = await this.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return [];
+      }
       const bookingsRef = ref(database, `BookedEvents/${eventId}`);
       const snapshot = await get(bookingsRef);
       
@@ -351,10 +477,17 @@ class EventService {
    * @param {Function} errorCallback - Error callback function
    * @returns {Function} Unsubscribe function
    */
-  static listenToEventBookings(eventId, callback, errorCallback = null) {
+  static listenToEventBookings(eventId, callback, errorCallback = null, actor = null) {
     return createRealTimeListener(
       `BookedEvents/${eventId}`,
       (snapshot) => {
+        if (eventId && getRole(actor) !== ROLES.SUPER_ADMIN) {
+          this.getEvent(eventId).then(event => {
+            if (event && !canAccessOrganizerData(actor, event.organizerId)) {
+              callback([]);
+            }
+          }).catch(() => callback([]));
+        }
         if (snapshot.exists()) {
           const bookings = [];
           snapshot.forEach((childSnapshot) => {
@@ -390,7 +523,7 @@ class EventService {
    * @param {Function} errorCallback - Error callback function
    * @returns {Function} Unsubscribe function
    */
-  static listenToEventsWithBookings(callback, errorCallback = null) {
+  static listenToEventsWithBookings(callback, errorCallback = null, actor = null) {
     return createRealTimeListener(
       'BookedEvents',
       async (snapshot) => {
@@ -417,6 +550,10 @@ class EventService {
           if (eventsSnapshot.exists()) {
             eventsSnapshot.forEach((childSnapshot) => {
               const eventId = childSnapshot.key;
+              const eventData = childSnapshot.val() || {};
+              if (getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, eventData.organizerId)) {
+                return;
+              }
               const bookingCount = bookingCounts[eventId] || 0;
               
               if (bookingCount > 0) {
@@ -459,8 +596,12 @@ class EventService {
    * @param {string} status - New status
    * @returns {Promise<boolean>} Success status
    */
-  static async updateBookingStatus(eventId, bookingId, status) {
+  static async updateBookingStatus(eventId, bookingId, status, actor = null) {
     try {
+      const event = await this.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        return false;
+      }
       const bookingRef = ref(database, `BookedEvents/${eventId}/${bookingId}`);
       await update(bookingRef, {
         status: status,
@@ -480,8 +621,12 @@ class EventService {
    * @param {string} bookingId - Booking ID
    * @returns {Promise<boolean>} Success status
    */
-  static async deleteBooking(eventId, bookingId) {
+  static async deleteBooking(eventId, bookingId, actor = null) {
     try {
+      const event = await this.getEvent(eventId);
+      if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
+        throw new Error('You cannot delete another organizer\'s booking.');
+      }
       const bookingRef = ref(database, `BookedEvents/${eventId}/${bookingId}`);
       await remove(bookingRef);
       console.log('Booking deleted:', bookingId);

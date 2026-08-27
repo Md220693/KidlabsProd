@@ -36,6 +36,7 @@ import { InlineLanguageButton } from '../components';
 import EventService from '../services/EventService';
 import FilterService from '../services/FilterService';
 import UserService from '../services/UserService';
+import { canDeleteEvent, canEditEvent } from '../constants/accessControl';
 
 const { width, height } = Dimensions.get('window');
 
@@ -104,14 +105,15 @@ const HomeScreen = ({ navigation }) => {
         console.error('Events listener error:', error);
         setLoading(false);
         Alert.alert('Error', 'Failed to load events. Please try again.');
-      }
+      },
+      user,
     );
 
     return () => {
       console.log('Cleaning up events listener...');
       unsubscribe();
     };
-  }, []);
+  }, [user?.organizerId, user?.role]);
 
   /**
    * Load all home screen data
@@ -426,7 +428,7 @@ const HomeScreen = ({ navigation }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              const result = await EventService.deleteEvent(event.id);
+              const result = await EventService.deleteEvent(event.id, user);
               if (result.success) {
                 Alert.alert('Success', 'Event deleted successfully');
               } else {
@@ -448,8 +450,8 @@ const HomeScreen = ({ navigation }) => {
     <EventCard
       event={item}
       onPress={() => handleEventPress(item)}
-      onEdit={isAuthenticated ? () => handleEditEvent(item) : null}
-      onDelete={isAuthenticated ? () => handleDeleteEvent(item) : null}
+      onEdit={isAuthenticated && canEditEvent(user) ? () => handleEditEvent(item) : null}
+      onDelete={isAuthenticated && canDeleteEvent(user) ? () => handleDeleteEvent(item) : null}
       translate={translate}
     />
   );

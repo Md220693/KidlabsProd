@@ -37,6 +37,8 @@ export class Event {
     this.imageUrl = data.imageUrl || data.image_link1 || '';
     this.createdAt = data.createdAt || null;
     this.lastUpdated = data.lastUpdated || null;
+    this.organizerId = data.organizerId || '';
+    this.createdBy = data.createdBy || '';
   }
 
   /**

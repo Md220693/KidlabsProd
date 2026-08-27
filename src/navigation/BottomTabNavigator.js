@@ -7,6 +7,7 @@ import {useTranslation} from 'react-i18next';
 import HomeScreen from '../screens/HomeScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import BookingEventsScreen from '../screens/BookingEventsScreen';
+import AnalyticsScreen from '../screens/AnalyticsScreen';
 import {COLORS, SPACING} from '../constants/theme';
 import {images} from '../assets';
 
@@ -102,6 +103,16 @@ const BottomTabNavigator = ({navigation}) => {
             tabBarLabel: t('navigation.bookings'),
             tabBarIcon: ({color, size}) => (
               <Image source={images.bookedEvents} style={{width: size, height: size, tintColor: color}} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Analytics"
+          component={AnalyticsScreen}
+          options={{
+            tabBarLabel: t('navigation.analytics') || 'Analytics',
+            tabBarIcon: ({color, size}) => (
+              <Image source={images.event} style={{width: size, height: size, tintColor: color}} />
             ),
           }}
         />

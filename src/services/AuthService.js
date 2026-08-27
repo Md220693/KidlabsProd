@@ -1,19 +1,63 @@
-import { ref, get, set, push, update } from '@react-native-firebase/database';
+import { ref, get, set, update, push } from '@react-native-firebase/database';
 import { auth, database, checkFirebaseConnection, getServerTimestamp } from './firebase';
 import { User } from '../models/User';
+import OrganizationService from './OrganizationService';
+import { ROLES, getRole } from '../constants/accessControl';
+
+const normalizeEmail = value => String(value || '').trim().toLowerCase();
+const normalizeName = value => String(value || '').trim();
+
+const firstExistingSnapshot = async paths => {
+  for (const path of paths) {
+    const snapshot = await get(ref(database, path));
+    if (snapshot.exists()) {
+      return snapshot;
+    }
+  }
+
+  return null;
+};
 
 class AuthService {
-  /**
-   * Register a new user account in Realtime Database
-   * @param {Object} formData - { name, email, phone, city, password }
-   * @returns {Promise<Object>} Registration result
-   */
+  static async buildSessionUser(userId, email, profile = {}) {
+    const baseUser = new User({
+      id: userId,
+      email,
+      ...profile,
+      name: profile.name || email.split('@')[0] || 'User',
+      role: profile.role || ROLES.LEGACY,
+      organizerId: profile.organizerId || '',
+      createdAt: profile.createdAt || new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+      lastUpdated: profile.lastUpdated || new Date().toISOString(),
+    });
+
+    const organization = baseUser.organizerId
+      ? await OrganizationService.getOrganization(baseUser.organizerId)
+      : null;
+    const subscription = baseUser.organizerId
+      ? await OrganizationService.getSubscription(baseUser.organizerId)
+      : null;
+
+    const sessionUser = baseUser.toPublicObject();
+    return {
+      ...sessionUser,
+      role: getRole(baseUser),
+      organizerId: baseUser.organizerId || '',
+      organization,
+      subscription,
+      isAdmin: getRole(baseUser) === ROLES.SUPER_ADMIN,
+      getDisplayName: baseUser.getDisplayName.bind(baseUser),
+      getInitials: baseUser.getInitials.bind(baseUser),
+    };
+  }
+
   static async registerUser(formData = {}) {
     try {
-      const name = (formData.name || '').trim();
-      const email = (formData.email || '').trim().toLowerCase();
-      const phone = (formData.phone || '').trim();
-      const city = (formData.city || '').trim();
+      const name = normalizeName(formData.name);
+      const email = normalizeEmail(formData.email);
+      const phone = normalizeName(formData.phone);
+      const city = normalizeName(formData.city);
       const password = formData.password || '';
 
       if (!name || !email || !password) {
@@ -25,15 +69,10 @@ class AuthService {
       }
 
       if (name.length < 2) {
-        return {
-          success: false,
-          message: 'Please enter your full name',
-          code: 'INVALID_NAME',
-        };
+        return { success: false, message: 'Please enter your full name', code: 'INVALID_NAME' };
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return {
           success: false,
           message: 'Please enter a valid email address',
@@ -57,36 +96,53 @@ class AuthService {
         };
       }
 
-      // Firebase Authentication owns the password and guarantees unique emails.
-      // Do not store passwords in Realtime Database.
+      const existingInvitationRef = ref(database, 'OrganizerInvitations');
+      const invitationSnapshot = await get(existingInvitationRef);
+      let matchedInvitation = null;
+      if (invitationSnapshot.exists()) {
+        invitationSnapshot.forEach(orgSnapshot => {
+          if (matchedInvitation) return;
+          orgSnapshot.forEach(invitationSnapshotChild => {
+            const invitation = invitationSnapshotChild.val() || {};
+            if (normalizeEmail(invitation.email) === email) {
+              matchedInvitation = invitation;
+            }
+          });
+        });
+      }
+
       const credential = await auth().createUserWithEmailAndPassword(email, password);
       const userId = credential.user.uid;
 
-      const user = new User({
+      const profile = new User({
         id: userId,
         name,
         email,
         phone,
         city,
-        isAdmin: false,
+        role: matchedInvitation?.role || ROLES.ORGANIZER_ADMIN,
+        organizerId: matchedInvitation?.organizerId || `org_${userId}`,
         createdAt: new Date().toISOString(),
-        lastUpdated: new Date().toISOString(),
+        lastLoginAt: new Date().toISOString(),
       });
 
-      let profileSaved = true;
-      try {
+      if (matchedInvitation) {
+        await OrganizationService.acceptInvitationForUser(profile.toPublicObject(), matchedInvitation);
         await set(ref(database, `Users/${userId}`), {
-          ...user.toFirebaseObject(),
+          ...profile.toFirebaseObject(),
+          role: matchedInvitation.role || ROLES.TEAM_MEMBER,
+          organizerId: matchedInvitation.organizerId,
           createdAt: getServerTimestamp(),
           lastUpdated: getServerTimestamp(),
         });
-      } catch (profileError) {
-        // Authentication is already successful. Keep that account valid even
-        // when database rules prevent writing the optional profile.
-        profileSaved = false;
-        console.error('Firebase profile save failed after sign-up:', {
-          code: profileError.code,
-          message: profileError.message,
+      } else {
+        const organizerResult = await OrganizationService.ensureOrganizerForUser(profile.toPublicObject());
+        await set(ref(database, `Users/${userId}`), {
+          ...profile.toFirebaseObject(),
+          role: organizerResult.role || ROLES.ORGANIZER_ADMIN,
+          organizerId: organizerResult.organizerId,
+          createdAt: getServerTimestamp(),
+          lastUpdated: getServerTimestamp(),
         });
       }
 
@@ -94,8 +150,12 @@ class AuthService {
         success: true,
         message: 'Account created successfully',
         code: 'REGISTER_SUCCESS',
-        profileSaved,
-        user: user.toPublicObject(),
+        profileSaved: true,
+        user: await this.buildSessionUser(userId, email, {
+          ...profile.toPublicObject(),
+          role: matchedInvitation?.role || ROLES.ORGANIZER_ADMIN,
+          organizerId: matchedInvitation?.organizerId || `org_${userId}`,
+        }),
       };
     } catch (error) {
       console.error('Register user error:', error);
@@ -132,14 +192,8 @@ class AuthService {
     }
   }
 
-  /**
-   * Sign in an account created through Firebase Authentication.
-   * @param {string} email
-   * @param {string} password
-   * @returns {Promise<Object>} Sign-in result with the user's database profile.
-   */
   static async loginUser(email, password) {
-    const normalizedEmail = (email || '').trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
 
     try {
       if (!normalizedEmail || !password) {
@@ -152,36 +206,56 @@ class AuthService {
 
       const credential = await auth().signInWithEmailAndPassword(normalizedEmail, password);
       const userId = credential.user.uid;
-      let profile = {};
-      try {
-        const profileSnapshot = await get(ref(database, `Users/${userId}`));
-        profile = profileSnapshot.val() || {};
-      } catch (profileError) {
-        console.warn('Firebase profile could not be read after sign-in:', {
-          code: profileError.code,
-          message: profileError.message,
-        });
+      const profileSnapshot = await firstExistingSnapshot([`Users/${userId}`, `users/${userId}`]);
+      const profile = profileSnapshot ? profileSnapshot.val() || {} : {};
+
+      if (!profileSnapshot.exists()) {
+        console.warn('No user profile found for Firebase user:', userId);
       }
 
       await update(ref(database, `Users/${userId}`), {
         lastLoginAt: getServerTimestamp(),
       }).catch(error => {
-        console.warn('Firebase profile login timestamp could not be updated:', error.code, error.message);
+        console.warn('Firebase profile login timestamp could not be updated:', {
+          code: error.code,
+          message: error.message,
+        });
+      });
+
+      const invitation =
+        profile.organizerId && profile.role === ROLES.TEAM_MEMBER
+          ? await OrganizationService.getInvitationForEmail(profile.organizerId, normalizedEmail)
+          : null;
+
+      if (invitation && !profile.role) {
+        await OrganizationService.acceptInvitationForUser(
+          {
+            id: userId,
+            email: credential.user.email || normalizedEmail,
+            name: profile.name || normalizedEmail.split('@')[0],
+            phone: profile.phone || '',
+            city: profile.city || '',
+            role: invitation.role,
+            organizerId: invitation.organizerId,
+          },
+          invitation,
+        );
+      }
+
+      const sessionUser = await this.buildSessionUser(userId, credential.user.email || normalizedEmail, {
+        ...profile,
+        id: userId,
+        email: credential.user.email || normalizedEmail,
+        lastLoginAt: new Date().toISOString(),
       });
 
       return {
         success: true,
         message: 'Login successful',
         code: 'LOGIN_SUCCESS',
-        user: new User({
-          ...profile,
-          id: userId,
-          email: credential.user.email || normalizedEmail,
-          lastLoginAt: new Date().toISOString(),
-        }).toPublicObject(),
+        user: sessionUser,
       };
     } catch (error) {
-      // These logs appear in the Metro terminal / Android Logcat for diagnosis.
       console.error('Firebase sign-in failed:', {
         code: error.code,
         message: error.message,
@@ -208,86 +282,66 @@ class AuthService {
     }
   }
 
-  /**
-   * Admin login with email and password using real-time database
-   * @param {string} email - Admin email
-   * @param {string} password - Admin password
-   * @returns {Promise<Object>} Login result with success status and message
-   */
   static async adminLogin(email, password) {
     try {
-      // Input validation
       if (!email || !password) {
         return {
           success: false,
           message: 'Email and password are required',
-          code: 'MISSING_CREDENTIALS'
+          code: 'MISSING_CREDENTIALS',
         };
       }
 
-      // Email format validation
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
         return {
           success: false,
           message: 'Please enter a valid email address',
-          code: 'INVALID_EMAIL_FORMAT'
+          code: 'INVALID_EMAIL_FORMAT',
         };
       }
 
-      // Check Firebase connection with timeout
       const isConnected = await checkFirebaseConnection();
       if (!isConnected) {
         return {
           success: false,
           message: 'Unable to connect to server. Please check your internet connection.',
-          code: 'NETWORK_ERROR'
+          code: 'NETWORK_ERROR',
         };
       }
 
-      // Get admin data from database
       const adminRef = ref(database, 'Admin');
       const snapshot = await get(adminRef);
-      const adminData = snapshot.val();
-      console.log('✅ Admin node exists');
-        console.log('📧 Email in database:', adminData.email);
-        console.log('🔑 Password exists:', adminData.password);
-        console.log('📅 Last login:', adminData.lastLogin);
-      
+
       if (!snapshot.exists()) {
         return {
           success: false,
           message: 'Admin configuration not found',
-          code: 'ADMIN_NOT_CONFIGURED'
+          code: 'ADMIN_NOT_CONFIGURED',
         };
       }
 
       const admin = snapshot.val();
-      
-      // Email verification (case-insensitive)
-      if (admin.email.toLowerCase() !== email.toLowerCase()) {
+      if ((admin.email || '').toLowerCase() !== email.toLowerCase()) {
         await this.logFailedLoginAttempt(email, 'Invalid Email');
         return {
           success: false,
           message: 'Invalid email address',
-          code: 'INVALID_EMAIL'
+          code: 'INVALID_EMAIL',
         };
       }
 
-      // Password verification
       if (admin.password !== password) {
         await this.logFailedLoginAttempt(email, 'Invalid Password');
         return {
           success: false,
           message: 'Invalid password',
-          code: 'INVALID_PASSWORD'
+          code: 'INVALID_PASSWORD',
         };
       }
 
-      // Update last login timestamp
       await this.updateLastLogin(admin.email);
-      
-      // Successful authentication
+
       return {
         success: true,
         message: 'Login successful',
@@ -300,83 +354,64 @@ class AuthService {
           profileImage: admin.profileImage || '',
           city: admin.city || '',
           isAdmin: true,
+          role: ROLES.SUPER_ADMIN,
+          organizerId: '',
           createdAt: admin.createdAt || new Date().toISOString(),
           lastLoginAt: new Date().toISOString(),
-          loginTime: new Date().toISOString()
-        }
+          loginTime: new Date().toISOString(),
+        },
       };
-
     } catch (error) {
       console.error('Login error:', error);
       return {
         success: false,
         message: 'Login failed. Please try again.',
         code: 'UNKNOWN_ERROR',
-        error: error.message
+        error: error.message,
       };
     }
   }
 
-  /**
-   * Log failed login attempt for security monitoring
-   * @param {string} email - Attempted email
-   * @param {string} reason - Failure reason
-   */
   static async logFailedLoginAttempt(email, reason) {
     try {
       const logRef = push(ref(database, 'LoginAttempts'));
       await set(logRef, {
-        email: email,
-        reason: reason,
+        email,
+        reason,
         timestamp: getServerTimestamp(),
-        success: false
+        success: false,
       });
     } catch (error) {
       console.error('Error logging failed login attempt:', error);
     }
   }
 
-  /**
-   * Update admin last login timestamp
-   * @param {string} email - Admin email
-   */
   static async updateLastLogin(email) {
     try {
-      const adminRef = ref(database, 'Admin');
-      await update(adminRef, {
+      await update(ref(database, 'Admin'), {
         lastLogin: getServerTimestamp(),
-        lastLoginEmail: email
+        lastLoginEmail: email,
       });
     } catch (error) {
       console.error('Error updating last login:', error);
     }
   }
 
-  /**
-   * Check if user is authenticated (placeholder for future implementation)
-   * @returns {Promise<boolean>} Authentication status
-   */
   static async isAuthenticated() {
-    // For now, we'll implement a simple check
-    // In a real app, you might store auth tokens or session data
     try {
-      const adminRef = ref(database, 'Admin');
-      const snapshot = await get(adminRef);
-      return snapshot.exists();
+      const currentUser = auth().currentUser;
+      return !!currentUser;
     } catch (error) {
       console.error('Error checking authentication:', error);
       return false;
     }
   }
 
-  /**
-   * Logout (placeholder for future implementation)
-   */
   static async logout() {
     await auth().signOut();
     return {
       success: true,
-      message: 'Logged out successfully'
+      message: 'Logged out successfully',
     };
   }
 }

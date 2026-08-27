@@ -1,68 +1,30 @@
-import React, { createContext, useContext, useReducer, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useReducer } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ref, get, set, update } from '@react-native-firebase/database';
-import { database } from '../services/firebase';
-import AuthCompatibility from '../services/AuthCompatibility';
+import { ref, get, update } from '@react-native-firebase/database';
+import { auth, database } from '../services/firebase';
+import OrganizationService from '../services/OrganizationService';
+import { User } from '../models/User';
+import { getRole, ROLES } from '../constants/accessControl';
 
-// User model
-export class User {
-  constructor(data = {}) {
-    this.id = data.id || '';
-    this.email = data.email || '';
-    this.name = data.name || '';
-    this.phone = data.phone || '';
-    this.profileImage = data.profileImage || '';
-    this.city = data.city || '';
-    this.isAdmin = data.isAdmin || false;
-    this.createdAt = data.createdAt || new Date().toISOString();
-    this.lastLoginAt = data.lastLoginAt || new Date().toISOString();
-  }
-
-  /**
-   * Get user display name
-   * @returns {string} - Display name
-   */
-  getDisplayName() {
-    return this.name || this.email.split('@')[0] || 'User';
-  }
-
-  /**
-   * Get user initials for avatar
-   * @returns {string} - User initials
-   */
-  getInitials() {
-    if (this.name) {
-      return this.name.split(' ').map(n => n[0]).join('')?.toUpperCase().substring(0, 2);
-    }
-    return this.email[0]?.toUpperCase() || 'U';
-  }
-
-  /**
-   * Convert to Firebase-ready object
-   * @returns {Object} - Firebase data object
-   */
-  toFirebaseObject() {
-    return {
-      email: this.email,
-      name: this.name,
-      phone: this.phone,
-      profileImage: this.profileImage,
-      city: this.city,
-      isAdmin: this.isAdmin,
-      createdAt: this.createdAt,
-      lastLoginAt: this.lastLoginAt
-    };
-  }
-}
-
-// Initial state
 const initialState = {
   isAuthenticated: false,
   user: null,
+  organization: null,
+  subscription: null,
   loading: true,
 };
 
-// Action types
+const firstExistingSnapshot = async paths => {
+  for (const path of paths) {
+    const snapshot = await get(ref(database, path));
+    if (snapshot.exists()) {
+      return snapshot;
+    }
+  }
+
+  return null;
+};
+
 const AuthActionTypes = {
   LOGIN_SUCCESS: 'LOGIN_SUCCESS',
   LOGOUT: 'LOGOUT',
@@ -71,14 +33,15 @@ const AuthActionTypes = {
   UPDATE_USER: 'UPDATE_USER',
 };
 
-// Reducer
 const authReducer = (state, action) => {
   switch (action.type) {
     case AuthActionTypes.LOGIN_SUCCESS:
       return {
         ...state,
         isAuthenticated: true,
-        user: action.payload,
+        user: action.payload.user,
+        organization: action.payload.organization || null,
+        subscription: action.payload.subscription || null,
         loading: false,
       };
     case AuthActionTypes.LOGOUT:
@@ -86,6 +49,8 @@ const authReducer = (state, action) => {
         ...state,
         isAuthenticated: false,
         user: null,
+        organization: null,
+        subscription: null,
         loading: false,
       };
     case AuthActionTypes.SET_LOADING:
@@ -98,105 +63,157 @@ const authReducer = (state, action) => {
         ...state,
         isAuthenticated: action.payload.isAuthenticated,
         user: action.payload.user,
+        organization: action.payload.organization || null,
+        subscription: action.payload.subscription || null,
         loading: false,
       };
     case AuthActionTypes.UPDATE_USER:
       return {
         ...state,
-        user: action.payload,
+        user: action.payload.user,
+        organization: action.payload.organization || state.organization,
+        subscription: action.payload.subscription || state.subscription,
       };
     default:
       return state;
   }
 };
 
-// Create context
 const AuthContext = createContext();
 
-// Auth provider component
+const serializeUser = user => {
+  if (!user) return null;
+  const plain = { ...user };
+  delete plain.getDisplayName;
+  delete plain.getInitials;
+  return plain;
+};
+
+const restoreFromProfile = async (firebaseUser, profile = {}) => {
+  const model = new User({
+    id: firebaseUser.uid,
+    email: firebaseUser.email || profile.email || '',
+    ...profile,
+  });
+
+  let organization = null;
+  let subscription = null;
+
+  if (model.organizerId) {
+    organization = await OrganizationService.getOrganization(model.organizerId);
+    subscription = await OrganizationService.getOrganizerSubscription(model.organizerId);
+  }
+
+  return {
+    user: {
+      ...model.toPublicObject(),
+      role: getRole(model),
+      organizerId: model.organizerId || '',
+      isAdmin: getRole(model) === ROLES.SUPER_ADMIN,
+      getDisplayName: model.getDisplayName.bind(model),
+      getInitials: model.getInitials.bind(model),
+    },
+    organization,
+    subscription,
+  };
+};
+
 export const AuthProvider = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // Restore session on app start
   useEffect(() => {
-    restoreSession();
-  }, []);
+    const unsubscribe = auth().onAuthStateChanged(async firebaseUser => {
+      try {
+        if (firebaseUser) {
+          const snapshot = await firstExistingSnapshot([
+            `Users/${firebaseUser.uid}`,
+            `users/${firebaseUser.uid}`,
+          ]);
+          const profile = snapshot ? snapshot.val() || {} : {};
+          const session = await restoreFromProfile(firebaseUser, profile);
 
-  // Migrate old sessions on app start
-  useEffect(() => {
-    AuthCompatibility.migrateSession();
-  }, []);
+          await AsyncStorage.setItem('user', JSON.stringify(serializeUser(session.user)));
 
-  /**
-   * Restore user session from AsyncStorage
-   */
-  const restoreSession = async () => {
-    try {
-      // Check for existing admin session first (backward compatibility)
-      const adminData = await AsyncStorage.getItem('adminUser');
-      if (adminData) {
-        const admin = JSON.parse(adminData);
-        const user = new User({
-          id: 'admin',
-          email: admin.email,
-          name: admin.name || admin.email.split('@')[0],
-          isAdmin: true,
-          loginTime: admin.loginTime
-        });
-        
-        dispatch({
-          type: AuthActionTypes.RESTORE_SESSION,
-          payload: {
-            isAuthenticated: true,
-            user: user,
-          },
-        });
-        return;
-      }
+          dispatch({
+            type: AuthActionTypes.RESTORE_SESSION,
+            payload: {
+              isAuthenticated: true,
+              user: session.user,
+              organization: session.organization,
+              subscription: session.subscription,
+            },
+          });
+          return;
+        }
 
-      // Check for new user session
-      const userData = await AsyncStorage.getItem('user');
-      if (userData) {
-        const user = JSON.parse(userData);
-        dispatch({
-          type: AuthActionTypes.RESTORE_SESSION,
-          payload: {
-            isAuthenticated: true,
-            user: new User(user),
-          },
-        });
-      } else {
+        const storedUser = await AsyncStorage.getItem('user');
+        if (storedUser) {
+          const parsed = JSON.parse(storedUser);
+          const user = new User(parsed).toPublicObject();
+          const organization = parsed.organizerId
+            ? await OrganizationService.getOrganization(parsed.organizerId)
+            : null;
+          const subscription = parsed.organizerId
+            ? await OrganizationService.getOrganizerSubscription(parsed.organizerId)
+            : null;
+
+          dispatch({
+            type: AuthActionTypes.RESTORE_SESSION,
+            payload: {
+              isAuthenticated: true,
+              user: {
+                ...user,
+                role: getRole(parsed),
+                isAdmin: getRole(parsed) === ROLES.SUPER_ADMIN,
+                getDisplayName: new User(parsed).getDisplayName.bind(new User(parsed)),
+                getInitials: new User(parsed).getInitials.bind(new User(parsed)),
+              },
+              organization,
+              subscription,
+            },
+          });
+        } else {
+          dispatch({
+            type: AuthActionTypes.SET_LOADING,
+            payload: false,
+          });
+        }
+      } catch (error) {
+        console.error('Auth restore error:', error);
         dispatch({
           type: AuthActionTypes.SET_LOADING,
           payload: false,
         });
       }
-    } catch (error) {
-      console.error('Session restore error:', error);
-      dispatch({
-        type: AuthActionTypes.SET_LOADING,
-        payload: false,
-      });
-    }
-  };
+    });
 
-  /**
-   * Login user and store session
-   * @param {Object} userData - User data
-   */
-  const login = async (userData) => {
+    return unsubscribe;
+  }, []);
+
+  const login = async userData => {
     try {
-      const user = new User(userData);
-      await AsyncStorage.setItem('user', JSON.stringify(userData));
-      
-      // Update last login in Firebase
-      if (userData.id) {
-        await updateLastLogin(userData.id);
-      }
+      const userModel = new User(userData);
+      const user = {
+        ...userModel.toPublicObject(),
+        role: getRole(userModel),
+        organizerId: userModel.organizerId || '',
+        isAdmin: getRole(userModel) === ROLES.SUPER_ADMIN,
+        getDisplayName: userModel.getDisplayName.bind(userModel),
+        getInitials: userModel.getInitials.bind(userModel),
+      };
+
+      const organization = user.organizerId
+        ? await OrganizationService.getOrganization(user.organizerId)
+        : null;
+      const subscription = user.organizerId
+        ? await OrganizationService.getOrganizerSubscription(user.organizerId)
+        : null;
+
+      await AsyncStorage.setItem('user', JSON.stringify(serializeUser(user)));
 
       dispatch({
         type: AuthActionTypes.LOGIN_SUCCESS,
-        payload: user,
+        payload: { user, organization, subscription },
       });
 
       return { success: true };
@@ -206,18 +223,37 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  /**
-   * Update user data in context and storage
-   * @param {Object} userData - Updated user data
-   */
-  const updateUser = async (userData) => {
+  const updateUser = async userData => {
     try {
-      const user = new User(userData);
-      await AsyncStorage.setItem('user', JSON.stringify(userData));
-      
+      const userModel = new User(userData);
+      const user = {
+        ...userModel.toPublicObject(),
+        role: getRole(userModel),
+        organizerId: userModel.organizerId || '',
+        isAdmin: getRole(userModel) === ROLES.SUPER_ADMIN,
+        getDisplayName: userModel.getDisplayName.bind(userModel),
+        getInitials: userModel.getInitials.bind(userModel),
+      };
+
+      if (userModel.id) {
+        await update(ref(database, `Users/${userModel.id}`), {
+          ...userModel.toFirebaseObject(),
+          lastUpdated: new Date().toISOString(),
+        });
+      }
+
+      await AsyncStorage.setItem('user', JSON.stringify(serializeUser(user)));
+
+      const organization = user.organizerId
+        ? await OrganizationService.getOrganization(user.organizerId)
+        : null;
+      const subscription = user.organizerId
+        ? await OrganizationService.getOrganizerSubscription(user.organizerId)
+        : null;
+
       dispatch({
         type: AuthActionTypes.UPDATE_USER,
-        payload: user,
+        payload: { user, organization, subscription },
       });
 
       return { success: true };
@@ -227,30 +263,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  /**
-   * Update last login time
-   * @param {string} userId - User ID
-   */
-  const updateLastLogin = async (userId) => {
-    try {
-      const userRef = ref(database, `Users/${userId}`);
-      await update(userRef, {
-        lastLoginAt: new Date().toISOString()
-      });
-    } catch (error) {
-      console.error('Update last login error:', error);
-    }
-  };
-
-  /**
-   * Logout user and clear session
-   */
   const logout = async () => {
     try {
       await AsyncStorage.removeItem('user');
-      dispatch({
-        type: AuthActionTypes.LOGOUT,
-      });
+      await auth().signOut();
+      dispatch({ type: AuthActionTypes.LOGOUT });
       return { success: true };
     } catch (error) {
       console.error('Logout error:', error);
@@ -265,14 +282,9 @@ export const AuthProvider = ({ children }) => {
     updateUser,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-// Custom hook to use auth context
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
