@@ -60,6 +60,7 @@ const permissionMap = {
     'manage_billing',
     'manage_team',
     'manage_organization',
+    'access_all_organizers',
   ],
   [ROLES.TEAM_MEMBER]: [
     'view_events',
@@ -88,11 +89,9 @@ export const can = (user, permission) => {
   return permissions.includes('*') || permissions.includes(permission);
 };
 
-export const canAccessAllOrganizers = user => getRole(user) === ROLES.SUPER_ADMIN;
-
 export const canAccessOrganizerData = (user, organizerId) => {
   if (!user) return false;
-  if (canAccessAllOrganizers(user)) return true;
+  if (getRole(user) === ROLES.SUPER_ADMIN) return true;
   if (!organizerId) return false;
   return user.organizerId === organizerId;
 };
@@ -122,7 +121,6 @@ export default {
   getRole,
   getCurrentUserRole,
   can,
-  canAccessAllOrganizers,
   canAccessOrganizerData,
   canViewOrganizer,
   canCreateEvent,

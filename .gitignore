@@ -73,10 +73,3 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
-
-# Firebase / Stripe secrets
-functions/.env
-functions/.secret.local
-functions/.env.*
-!functions/.env.example
-

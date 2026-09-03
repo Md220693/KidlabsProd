@@ -207,40 +207,20 @@ class AuthService {
       const credential = await auth().signInWithEmailAndPassword(normalizedEmail, password);
       const userId = credential.user.uid;
       const profileSnapshot = await firstExistingSnapshot([`Users/${userId}`, `users/${userId}`]);
-      let profile = profileSnapshot ? profileSnapshot.val() || {} : {};
+      const profile = profileSnapshot ? profileSnapshot.val() || {} : {};
 
-      if (!profileSnapshot) {
+      if (!profileSnapshot.exists()) {
         console.warn('No user profile found for Firebase user:', userId);
       }
 
-      if (normalizedEmail === 'admin@gmail.com' || profile.isAdmin || profile.role === ROLES.SUPER_ADMIN) {
-        profile = {
-          ...profile,
-          email: credential.user.email || normalizedEmail,
-          name: profile.name || 'Admin',
-          role: ROLES.SUPER_ADMIN,
-          isAdmin: true,
-        };
-        await update(ref(database, `Users/${userId}`), {
-          email: profile.email,
-          name: profile.name,
-          role: ROLES.SUPER_ADMIN,
-          isAdmin: true,
-          lastLoginAt: getServerTimestamp(),
-          lastUpdated: getServerTimestamp(),
-        }).catch(error => {
-          console.warn('Super admin profile could not be updated:', error.message);
+      await update(ref(database, `Users/${userId}`), {
+        lastLoginAt: getServerTimestamp(),
+      }).catch(error => {
+        console.warn('Firebase profile login timestamp could not be updated:', {
+          code: error.code,
+          message: error.message,
         });
-      } else {
-        await update(ref(database, `Users/${userId}`), {
-          lastLoginAt: getServerTimestamp(),
-        }).catch(error => {
-          console.warn('Firebase profile login timestamp could not be updated:', {
-            code: error.code,
-            message: error.message,
-          });
-        });
-      }
+      });
 
       const invitation =
         profile.organizerId && profile.role === ROLES.TEAM_MEMBER

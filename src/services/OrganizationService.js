@@ -418,7 +418,6 @@ class OrganizationService {
   static async changePlan(actor, planKey, organizerId = null) {
     const role = getRole(actor);
     const targetOrganizerId = organizerId || actor?.organizerId;
-    const plan = this.plan(planKey);
 
     if (role !== ROLES.SUPER_ADMIN && role !== ROLES.ORGANIZER_ADMIN) {
       return { success: false, message: 'You do not have permission to manage subscriptions.' };
@@ -432,24 +431,12 @@ class OrganizationService {
       return { success: false, message: 'You cannot modify another organizer subscription.' };
     }
 
-    if (role !== ROLES.SUPER_ADMIN && plan.key !== 'free') {
-      return {
-        success: false,
-        message: 'Paid plans must be purchased with Stripe.',
-        code: 'PAYMENT_REQUIRED',
-      };
-    }
-
+    const plan = this.plan(planKey);
     const payload = {
       ...plan,
       status: 'active',
       updatedAt: new Date().toISOString(),
     };
-
-    if (plan.key === 'free') {
-      payload.stripeSubscriptionId = null;
-      payload.expiryDate = null;
-    }
 
     await update(ref(database, `Organizers/${targetOrganizerId}/subscription`), payload);
     await update(ref(database, `Organizers/${targetOrganizerId}`), {
