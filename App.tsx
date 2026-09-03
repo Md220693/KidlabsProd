@@ -15,6 +15,8 @@ import './src/utils/i18n';
 import { COLORS } from './src/constants/theme';
 import { LanguageProvider } from './src/contexts/LanguageContext';
 import { AuthProvider } from './src/contexts/AuthContext';
+import { StripeProvider } from '@stripe/stripe-react-native';
+import { STRIPE_PUBLISHABLE_KEY, STRIPE_MERCHANT_NAME } from './src/constants/stripeConfig';
 import PermissionUtils from './src/utils/PermissionUtils';
 
 // Initialize Firebase
@@ -39,15 +41,20 @@ function App() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <LanguageProvider>
-          <StatusBar 
-            barStyle={isDarkMode ? 'light-content' : 'dark-content'} 
-            backgroundColor={COLORS.background}
-          />
-          <AppNavigator />
-        </LanguageProvider>
-      </AuthProvider>
+      <StripeProvider
+        publishableKey={STRIPE_PUBLISHABLE_KEY}
+        merchantIdentifier={STRIPE_MERCHANT_NAME}
+      >
+        <AuthProvider>
+          <LanguageProvider>
+            <StatusBar
+              barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+              backgroundColor={COLORS.background}
+            />
+            <AppNavigator />
+          </LanguageProvider>
+        </AuthProvider>
+      </StripeProvider>
     </SafeAreaProvider>
   );
 }

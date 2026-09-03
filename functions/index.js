@@ -120,9 +120,17 @@ const applyStripeSubscription = async (organizerId, stripeSubscription) => {
     ? new Date(stripeSubscription.current_period_end * 1000).toISOString()
     : null;
 
+  const currentSnap = await db().ref(`Organizers/${organizerId}/subscription`).get();
+  const current = currentSnap.val() || {};
+  const isActive = ['active', 'trialing'].includes(stripeSubscription.status);
+  const isExistingPaidSubscription = current.stripeSubscriptionId === stripeSubscription.id && current.plan === planKey;
+  const resolvedPlan = stripeSubscription.status === 'canceled' || stripeSubscription.status === 'incomplete_expired'
+    ? 'free'
+    : (isActive || isExistingPaidSubscription ? planKey : current.plan || 'free');
+
   await writeSubscription(
     organizerId,
-    subscriptionPayload(statusMap[stripeSubscription.status] === 'canceled' ? 'free' : planKey, {
+    subscriptionPayload(resolvedPlan, {
       status: statusMap[stripeSubscription.status] || stripeSubscription.status,
       stripeCustomerId: stripeSubscription.customer,
       stripeSubscriptionId: stripeSubscription.id,
@@ -193,15 +201,6 @@ exports.createSubscriptionPayment = onCall({ region: REGION, secrets: STRIPE_SEC
     { apiVersion: '2025-06-30.basil' },
   );
 
-  await writeSubscription(
-    organizerId,
-    subscriptionPayload(planKey, {
-      status: 'incomplete',
-      stripeCustomerId: customerId,
-      stripeSubscriptionId: subscription.id,
-    }),
-  );
-
   return {
     paymentIntentClientSecret: clientSecret,
     ephemeralKey: ephemeralKey.secret,
@@ -217,7 +216,7 @@ exports.refreshSubscription = onCall({ region: REGION, secrets: STRIPE_SECRETS }
   assertCanManageOrganizer(user, organizerId);
 
   const orgSnap = await db().ref(`Organizers/${organizerId}`).get();
-  const subscriptionId = orgSnap.val()?.subscription?.stripeSubscriptionId;
+  const subscriptionId = request.data?.subscriptionId || orgSnap.val()?.subscription?.stripeSubscriptionId;
   if (!subscriptionId) {
     return { success: true, plan: 'free' };
   }

@@ -79,28 +79,26 @@ export const checkFirebaseConnection = async () => {
       return false;
     }
 
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        resolve(false);
-      }, 5000);
-
-      const testRef = ref(database, 'connectionTest');
-      
-      set(testRef, { test: true, timestamp: Date.now(), source: 'React Native' })
-        .then(() => get(testRef))
-        .then((snapshot) => {
-          clearTimeout(timeout);
-          const isConnected = snapshot.exists();
-          
-          // Clean up test data
-          remove(testRef).catch(console.error);
-          resolve(isConnected);
-        })
-        .catch((error) => {
-          clearTimeout(timeout);
-          console.error('Firebase connection error:', error);
-          resolve(false);
-        });
+    return new Promise(resolve => {
+      let settled = false;
+      let unsubscribe;
+      let timeoutId;
+      const finish = connected => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        unsubscribe?.();
+        resolve(connected);
+      };
+      timeoutId = setTimeout(() => finish(false), 8000);
+      unsubscribe = onValue(
+        ref(database, '.info/connected'),
+        snapshot => finish(snapshot.val() === true),
+        error => {
+          console.error('Firebase connection listener error:', error);
+          finish(false);
+        },
+      );
     });
   } catch (error) {
     console.error('Firebase connection check error:', error);

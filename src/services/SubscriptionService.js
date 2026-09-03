@@ -50,7 +50,7 @@ class SubscriptionService {
       }
 
       const refresh = callable('refreshSubscription');
-      await refresh({ organizerId: user.organizerId }).catch(() => {});
+      await refresh({ organizerId: user.organizerId, subscriptionId: data.subscriptionId }).catch(() => {});
 
       return { success: true, message: 'Subscription updated.' };
     } catch (error) {
