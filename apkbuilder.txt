@@ -1,0 +1,4 @@
+yarn install
+cd .\android\
+.\gradlew assembleRelease
+.\gradlew.bat clean
