@@ -125,10 +125,7 @@ export const AuthProvider = ({ children }) => {
     const unsubscribe = auth().onAuthStateChanged(async firebaseUser => {
       try {
         if (firebaseUser) {
-          const snapshot = await firstExistingSnapshot([
-            `Users/${firebaseUser.uid}`,
-            `users/${firebaseUser.uid}`,
-          ]);
+          const snapshot = await firstExistingSnapshot([`Users/${firebaseUser.uid}`]);
           const profile = snapshot ? snapshot.val() || {} : {};
           const session = await restoreFromProfile(firebaseUser, profile);
 

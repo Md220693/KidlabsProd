@@ -282,6 +282,7 @@ export default {
   // Event Details Screen
   eventDetails: {
     modify: 'Modify Event',
+    delete: 'Delete Event',
     date: 'Date',
     location: 'Location',
     age: 'Age',

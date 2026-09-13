@@ -24,7 +24,7 @@ import { images } from '../assets';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import UserService from '../services/UserService';
-import { canManageSubscription, canManageTeam, canManageBilling, canManageOrganization } from '../constants/accessControl';
+import { canManageSubscription, canManageTeam, canManageBilling, canManageOrganization, canManageUsers } from '../constants/accessControl';
 
 const { width, height } = Dimensions.get('window');
 
@@ -451,12 +451,13 @@ const ProfileScreen = ({ navigation }) => {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {(canManageSubscription(user) || canManageTeam(user) || canManageBilling(user) || canManageOrganization(user)) && (
+      {(canManageSubscription(user) || canManageTeam(user) || canManageBilling(user) || canManageOrganization(user) || canManageUsers(user)) && (
         <View style={styles.managementButtons}>
           {canManageSubscription(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('Subscription')}><Text style={styles.managementButtonText}>Subscription & Billing</Text></TouchableOpacity>}
           {canManageBilling(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('Billing')}><Text style={styles.managementButtonText}>Billing</Text></TouchableOpacity>}
           {canManageTeam(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('TeamManagement')}><Text style={styles.managementButtonText}>Team Management</Text></TouchableOpacity>}
           {canManageOrganization(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('OrganizationSettings')}><Text style={styles.managementButtonText}>Organization Settings</Text></TouchableOpacity>}
+          {canManageUsers(user) && <TouchableOpacity style={styles.managementButton} onPress={() => navigation.navigate('ManageUsers')}><Text style={styles.managementButtonText}>Manage Users</Text></TouchableOpacity>}
         </View>
       )}
 

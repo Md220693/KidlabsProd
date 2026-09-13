@@ -10,6 +10,7 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Dimensions,
@@ -372,6 +373,7 @@ const AddEventScreen = ({ navigation, route }) => {
     }
 
     setLoading(true);
+    Keyboard.dismiss();
 
     try {
       let result;
@@ -477,7 +479,7 @@ const AddEventScreen = ({ navigation, route }) => {
 
       <KeyboardAvoidingView
         style={styles.content}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
 
         <ScrollView
@@ -513,7 +515,7 @@ const AddEventScreen = ({ navigation, route }) => {
                   {eventData.description.length}/5000
                 </Text>
               </View>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, styles.multilineInputWrapper]}>
                 <TextInput
                   style={[styles.modernTextArea, errors.description && styles.inputError]}
                   placeholder={t('addEvent.descriptionPlaceholder')}
@@ -532,7 +534,7 @@ const AddEventScreen = ({ navigation, route }) => {
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>{t('addEvent.address')} *</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, styles.multilineInputWrapper]}>
                 <Image source={images.location} style={styles.inputIcon} />
                 <TextInput
                   style={[styles.modernInputWithIcon, errors.address && styles.inputError]}
@@ -568,14 +570,7 @@ const AddEventScreen = ({ navigation, route }) => {
                     //  marginLeft:10
                   }} />
                   <TextInput
-                    style={[{
-                      maxWidth:'90%',
-                      paddingVertical: 14,
-                      fontSize: 16,
-                      fontFamily: "Poppins-Regular",
-                      color: '#333',
-                      backgroundColor: 'transparent',
-                    }, errors.city && styles.inputError]}
+                    style={[styles.cityInput, errors.city && styles.inputError]}
                     placeholder={t('addEvent.cityPlaceholder')}
                     placeholderTextColor="#999"
                     value={eventData.city}
@@ -838,6 +833,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     flexDirection: 'row',
     alignItems: 'center',
+    minWidth: 0,
     justifyContent: 'space-between',
     elevation: 2,
     shadowColor: '#000',
@@ -949,7 +945,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  multilineInputWrapper: {
+    alignItems: 'flex-start',
+  },
   modernInput: {
+    flex: 1,
+    minWidth: 0,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
@@ -957,7 +958,20 @@ const styles = StyleSheet.create({
     color: '#333',
     backgroundColor: 'transparent',
   },
+  cityInput: {
+    flex: 1,
+    width: 0,
+    minWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 14,
+    fontSize: 16,
+    fontFamily: 'Poppins-Regular',
+    color: '#333',
+    backgroundColor: 'transparent',
+  },
   modernTextArea: {
+    flex: 1,
+    minWidth: 0,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
@@ -968,6 +982,8 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   modernInputWithIcon: {
+    flex: 1,
+    minWidth: 0,
     paddingHorizontal: 16,
     paddingVertical: 14,
     paddingLeft: 50, // Space for icon

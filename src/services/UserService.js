@@ -1,7 +1,49 @@
 import { ref, get, set, update } from '@react-native-firebase/database';
+import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
 import { database, getServerTimestamp } from './firebase';
 
 class UserService {
+  static async getAllUsers() {
+    try {
+      const snapshot = await get(ref(database, 'Users'));
+      const users = [];
+      if (snapshot.exists()) {
+        snapshot.forEach(child => users.push({ id: child.key, ...(child.val() || {}) }));
+      }
+      return { success: true, users };
+    } catch (error) {
+      console.error('Error getting all users:', error);
+      return { success: false, message: 'Failed to load users', users: [] };
+    }
+  }
+
+  static async updateUserByAdmin(userId, changes) {
+    try {
+      if (!userId) return { success: false, message: 'User ID is required' };
+      const allowedChanges = {};
+      ['name', 'phone', 'city', 'role', 'organizerId'].forEach(key => {
+        if (Object.prototype.hasOwnProperty.call(changes, key)) allowedChanges[key] = changes[key];
+      });
+      allowedChanges.lastUpdated = getServerTimestamp();
+      await update(ref(database, `Users/${userId}`), allowedChanges);
+      return { success: true };
+    } catch (error) {
+      console.error('Admin user update error:', error);
+      return { success: false, message: error.message || 'Failed to update user' };
+    }
+  }
+
+  static async deleteUserByAdmin(userId) {
+    try {
+      const deleteUser = httpsCallable(getFunctions(), 'adminDeleteUser');
+      const result = await deleteUser({ userId });
+      return { success: true, ...(result.data || {}) };
+    } catch (error) {
+      console.error('Admin user deletion error:', error);
+      return { success: false, message: error.message || 'Failed to delete user' };
+    }
+  }
+
   /**
    * Get user profile data
    * @param {string} userId - User ID

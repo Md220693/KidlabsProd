@@ -5,8 +5,8 @@
  * @format
  */
 
-import React, { useEffect } from 'react';
-import { StatusBar, useColorScheme } from 'react-native';
+import React from 'react';
+import { LogBox, StatusBar, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-gesture-handler';
 
@@ -17,27 +17,17 @@ import { LanguageProvider } from './src/contexts/LanguageContext';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { STRIPE_PUBLISHABLE_KEY, STRIPE_MERCHANT_NAME } from './src/constants/stripeConfig';
-import PermissionUtils from './src/utils/PermissionUtils';
 
 // Initialize Firebase
 import './src/firebase-init';
 
+// Keep React Native's development warning banner from covering the app UI.
+if (__DEV__) {
+  LogBox.ignoreAllLogs(true);
+}
+
 function App() {
   const isDarkMode = useColorScheme() === 'dark';
-
-  // Request permissions on app startup
-  useEffect(() => {
-    const requestPermissions = async () => {
-      try {
-        const granted = await PermissionUtils.requestAllPermissions();
-        console.log('App permissions granted:', granted);
-      } catch (error) {
-        console.error('App permission request error:', error);
-      }
-    };
-
-    requestPermissions();
-  }, []);
 
   return (
     <SafeAreaProvider>

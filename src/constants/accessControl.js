@@ -103,8 +103,9 @@ export const canCreateEvent = user => can(user, 'create_events');
 export const canEditEvent = user => can(user, 'edit_events');
 export const canDeleteEvent = user => can(user, 'delete_events');
 export const canCancelEvent = user => can(user, 'cancel_events');
-export const canManageSubscription = user => can(user, 'manage_subscription');
-export const canManageBilling = user => can(user, 'manage_billing');
+export const canManageSubscription = user => getRole(user) === ROLES.ORGANIZER_ADMIN;
+export const canManageBilling = user => getRole(user) === ROLES.ORGANIZER_ADMIN;
+export const canManageUsers = user => getRole(user) === ROLES.SUPER_ADMIN;
 export const canManageTeam = user => can(user, 'manage_team');
 export const canManageOrganization = user => can(user, 'manage_organization');
 export const canManageBookings = user => can(user, 'manage_bookings');
@@ -129,6 +130,7 @@ export default {
   canCancelEvent,
   canManageSubscription,
   canManageBilling,
+  canManageUsers,
   canManageTeam,
   canManageOrganization,
   canManageBookings,

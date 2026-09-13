@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   StatusBar,
   Alert,
   ActivityIndicator,
+  Keyboard,
   ImageBackground,
   ScrollView,
   KeyboardAvoidingView,
@@ -20,7 +21,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import {COLORS, FONTS, FONT_SIZES, SPACING, BORDER_RADIUS, SHADOWS} from '../constants/theme';
 import {images} from '../assets';
-import { AuthService, checkFirebaseConnection } from '../services';
+import { AuthService } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { FloatingLanguageSwitcher } from '../components';
 
@@ -35,34 +36,8 @@ const LoginScreen = ({navigation}) => {
   const [password, setPassword] = useState('123456');
   const [showPassword, setShowPassword] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
-  const [passwordFocused, setPasswordFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
-
-  // Check Firebase connection on component mount
-  useEffect(() => {
-    const checkConnection = async () => {
-      try {
-        console.log('🔥 Testing Firebase connection...');
-        const isConnected = await checkFirebaseConnection();
-        
-        if (isConnected) {
-          console.log('✅ Firebase connection successful');
-        } else {
-          console.warn('⚠️ Firebase connection failed');
-          Alert.alert(
-            'Connection Issue',
-            'Unable to connect to Firebase. Please check your internet connection.',
-            [{ text: 'OK' }]
-          );
-        }
-      } catch (error) {
-        console.error('❌ Firebase connection check error:', error);
-      }
-    };
-    
-    checkConnection();
-  }, []);
 
   const validateForm = () => {
     const newErrors = {};
@@ -115,6 +90,7 @@ const LoginScreen = ({navigation}) => {
 
     // Clear previous errors
     setErrors({});
+    Keyboard.dismiss();
     setLoading(true);
     
     try {
@@ -142,7 +118,9 @@ const LoginScreen = ({navigation}) => {
           //     }
           //   ]
           // );
+          setLoading(false);
           navigation.replace('Main');
+          return;
         } else {
           Alert.alert('Error', 'Failed to save login data. Please try again.');
         }
@@ -185,7 +163,7 @@ const LoginScreen = ({navigation}) => {
   return (
     <KeyboardAvoidingView 
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
       
@@ -265,7 +243,6 @@ const LoginScreen = ({navigation}) => {
                 <TextInput
                   style={[
                     styles.modernInput,
-                    passwordFocused && styles.inputFocused,
                     errors.password && styles.inputError
                   ]}
                   placeholder="Password"
@@ -277,8 +254,6 @@ const LoginScreen = ({navigation}) => {
                       setErrors(prev => ({ ...prev, password: null }));
                     }
                   }}
-                  onFocus={() => setPasswordFocused(true)}
-                  onBlur={() => setPasswordFocused(false)}
                   secureTextEntry={!showPassword}
                   editable={!loading}
                 />

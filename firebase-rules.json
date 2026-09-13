@@ -1,6 +1,7 @@
 {
   "rules": {
     "Users": {
+      ".read": "auth != null && root.child('Users').child(auth.uid).child('role').val() === 'super_admin'",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
         ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || auth.uid === $uid)"
@@ -8,12 +9,18 @@
     },
     "Organizers": {
       "$organizerId": {
-        ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
-        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))",
+        ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || data.child('ownerId').val() === auth.uid)",
+      ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId) || (!data.exists() && newData.child('id').val() === $organizerId && newData.child('ownerId').val() === auth.uid && newData.child('subscription').child('key').val() === 'free'))",
+        "events": {
+          "$eventId": {
+            ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
+            ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || ((root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' || root.child('Users').child(auth.uid).child('role').val() === 'team_member') && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId && (newData.exists() || root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin')))"
+          }
+        },
         "members": {
           "$memberId": {
             ".read": "auth != null && (root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId || root.child('Users').child(auth.uid).child('role').val() === 'super_admin')",
-            ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))"
+            ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId) || (!data.exists() && $memberId === auth.uid && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId && newData.child('email').val() === root.child('Users').child(auth.uid).child('email').val()))"
           }
         },
         "subscription": {
@@ -23,9 +30,10 @@
       }
     },
     "Events": {
+      ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (query.orderByChild === 'organizerId' && query.equalTo === root.child('Users').child(auth.uid).child('organizerId').val()))",
       "$eventId": {
         ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val())",
-        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Events').child($eventId).child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val() && (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' || root.child('Users').child(auth.uid).child('role').val() === 'team_member')))"
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || ((root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' || root.child('Users').child(auth.uid).child('role').val() === 'team_member') && (( !data.exists() && newData.exists() && newData.child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val() ) || ( data.exists() && data.child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val() && ((newData.exists() && newData.child('organizerId').val() === root.child('Users').child(auth.uid).child('organizerId').val()) || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && !newData.exists())) ))))"
       }
     },
     "BookedEvents": {
@@ -37,7 +45,10 @@
     "OrganizerInvitations": {
       "$organizerId": {
         ".read": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId)",
-        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))"
+        ".write": "auth != null && (root.child('Users').child(auth.uid).child('role').val() === 'super_admin' || (root.child('Users').child(auth.uid).child('role').val() === 'organizer_admin' && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId))",
+        "$invitationId": {
+          ".write": "auth != null && root.child('Users').child(auth.uid).child('organizerId').val() === $organizerId && data.child('email').val() === root.child('Users').child(auth.uid).child('email').val() && newData.val() === null"
+        }
       }
     }
   }

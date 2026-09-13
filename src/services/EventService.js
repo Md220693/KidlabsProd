@@ -1,5 +1,5 @@
 import { ref, get, set, push, update, remove } from '@react-native-firebase/database';
-import { database, getServerTimestamp, createRealTimeListener, getDBRef, storage } from './firebase';
+import { database, getServerTimestamp, createRealTimeListener, getDBRef, storage, query, orderByChild, equalTo } from './firebase';
 import { Event } from '../models/Event';
 import OrganizationService from './OrganizationService';
 import {
@@ -11,6 +11,12 @@ import {
   getRole,
   ROLES,
 } from '../constants/accessControl';
+
+const getEventsReference = actor => {
+  const eventsRef = getDBRef('Events');
+  if (!actor || getRole(actor) === ROLES.SUPER_ADMIN) return eventsRef;
+  return query(eventsRef, orderByChild('organizerId'), equalTo(actor.organizerId || ''));
+};
 
 class EventService {
   /**
@@ -188,12 +194,14 @@ class EventService {
    * @param {string} eventId - Event ID to delete
    * @returns {Promise<boolean>} Success status
    */
-  static async deleteEvent(eventId, actor = null) {
+  static async deleteEvent(eventId, actor = null, knownEvent = null) {
     try {
       if (!canDeleteEvent(actor)) {
         return { success: false, message: 'You do not have permission to delete events.' };
       }
-      const existingEvent = await this.getEvent(eventId);
+      // The caller already loaded this event. Avoid a second protected read
+      // before the delete; Firebase rules still enforce the final write.
+      const existingEvent = knownEvent || await this.getEvent(eventId);
       if (!canAccessOrganizerData(actor, existingEvent?.organizerId)) {
         return { success: false, message: "You cannot delete another organizer's event." };
       }
@@ -307,7 +315,7 @@ class EventService {
    */
   static async getAllEvents(actor = null) {
     try {
-      const eventsRef = ref(database, 'Events');
+      const eventsRef = getEventsReference(actor);
       const snapshot = await get(eventsRef);
       
       if (snapshot.exists()) {
@@ -349,7 +357,7 @@ class EventService {
     console.log('Setting up real-time events listener...');
     
     return createRealTimeListener(
-      'Events',
+      getEventsReference(actor),
       (snapshot) => {
         if (snapshot.exists()) {
           const events = [];
@@ -437,9 +445,9 @@ class EventService {
    * @param {string} eventId - Event ID
    * @returns {Promise<Array>} Array of bookings
    */
-  static async getEventBookings(eventId, actor = null) {
+  static async getEventBookings(eventId, actor = null, knownEvent = null) {
     try {
-      const event = await this.getEvent(eventId);
+      const event = knownEvent || await this.getEvent(eventId);
       if (event && getRole(actor) !== ROLES.SUPER_ADMIN && !canAccessOrganizerData(actor, event.organizerId)) {
         return [];
       }
@@ -477,12 +485,13 @@ class EventService {
    * @param {Function} errorCallback - Error callback function
    * @returns {Function} Unsubscribe function
    */
-  static listenToEventBookings(eventId, callback, errorCallback = null, actor = null) {
+  static listenToEventBookings(eventId, callback, errorCallback = null, actor = null, knownEvent = null) {
     return createRealTimeListener(
       `BookedEvents/${eventId}`,
       (snapshot) => {
         if (eventId && getRole(actor) !== ROLES.SUPER_ADMIN) {
-          this.getEvent(eventId).then(event => {
+          const eventPromise = knownEvent ? Promise.resolve(knownEvent) : this.getEvent(eventId);
+          eventPromise.then(event => {
             if (event && !canAccessOrganizerData(actor, event.organizerId)) {
               callback([]);
             }

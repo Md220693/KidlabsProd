@@ -18,6 +18,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import EventService from '../services/EventService';
+import { useAuth } from '../contexts/AuthContext';
+import { canDeleteEvent } from '../constants/accessControl';
 
 import { COLORS, FONTS, FONT_SIZES, SPACING, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 import { images } from '../assets';
@@ -25,6 +27,7 @@ import { isValidImageUrl, getImageSource } from '../utils/imageUtils';
 import { htmlToText, stripHtml } from '../utils/textUtils';
 const EventDetailsScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { event } = route.params;
   console.log("event details", event)
 
@@ -132,30 +135,16 @@ const EventDetailsScreen = ({ navigation, route }) => {
       (error) => {
         console.error('Real-time bookings listener error:', error);
         setLoadingBookings(false);
-        // Fallback to one-time load
-        loadBookings();
-      }
+        setBookings([]);
+        setBookingCount(0);
+      },
+      user,
+      event,
     );
 
     // Cleanup listener on component unmount
     return unsubscribe;
-  }, [eventId]);
-
-  const loadBookings = async () => {
-    if (!eventId) return;
-
-    try {
-      setLoadingBookings(true);
-      const bookingsData = await EventService.getEventBookings(eventId);
-      setBookings(bookingsData);
-      setBookingCount(bookingsData.length);
-    } catch (error) {
-      console.error('Error loading bookings:', error);
-      Alert.alert('Error', 'Failed to load bookings');
-    } finally {
-      setLoadingBookings(false);
-    }
-  };
+  }, [eventId, user?.id, user?.organizerId, user?.role]);
 
   const handleModifyEvent = () => {
     // Navigate to edit event screen with complete field mapping
@@ -202,6 +191,35 @@ const EventDetailsScreen = ({ navigation, route }) => {
     });
   };
 
+  const handleDeleteEvent = () => {
+    Alert.alert(
+      'Delete Event',
+      'Are you sure you want to delete this event?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const result = await EventService.deleteEvent(eventId, user, event);
+              if (result.success) {
+                Alert.alert('Success', 'Event deleted successfully', [
+                  { text: 'OK', onPress: () => navigation.goBack() },
+                ]);
+              } else {
+                Alert.alert('Error', result.message);
+              }
+            } catch (error) {
+              console.error('Error deleting event:', error);
+              Alert.alert('Error', 'Failed to delete event');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleDeleteBooking = (booking) => {
     Alert.alert(
       'Delete Booking',
@@ -213,7 +231,7 @@ const EventDetailsScreen = ({ navigation, route }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              await EventService.deleteBooking(eventId, booking.id);
+              await EventService.deleteBooking(eventId, booking.id, user);
               Alert.alert('Success', 'Booking deleted successfully');
             } catch (error) {
               console.error('Error deleting booking:', error);
@@ -235,7 +253,7 @@ const EventDetailsScreen = ({ navigation, route }) => {
           text: 'Update',
           onPress: async () => {
             try {
-              await EventService.updateBookingStatus(eventId, booking.id, newStatus);
+              await EventService.updateBookingStatus(eventId, booking.id, newStatus, user);
               Alert.alert('Success', 'Booking status updated');
             } catch (error) {
               console.error('Error updating booking status:', error);
@@ -599,9 +617,16 @@ const EventDetailsScreen = ({ navigation, route }) => {
 
       {/* Bottom Button */}
       <View style={styles.bottomContainer}>
-        <TouchableOpacity style={styles.modifyButton} onPress={handleModifyEvent}>
-          <Text style={styles.modifyButtonText}>{t('eventDetails.modify')}</Text>
-        </TouchableOpacity>
+        <View style={styles.bottomActions}>
+          <TouchableOpacity style={[styles.actionButton, styles.modifyButton]} onPress={handleModifyEvent}>
+            <Text style={styles.modifyButtonText}>{t('eventDetails.modify')}</Text>
+          </TouchableOpacity>
+          {canDeleteEvent(user) && (
+            <TouchableOpacity style={[styles.actionButton, styles.deleteEventButton]} onPress={handleDeleteEvent}>
+              <Text style={styles.deleteEventButtonText}>{t('eventDetails.delete')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Full-Screen Image Modal */}
@@ -1021,6 +1046,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
+  bottomActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionButton: {
+    flex: 1,
+  },
   modifyButton: {
     backgroundColor: COLORS.primary,
     borderRadius: BORDER_RADIUS.xl,
@@ -1029,6 +1061,19 @@ const styles = StyleSheet.create({
     ...SHADOWS.medium,
   },
   modifyButtonText: {
+    fontSize: FONT_SIZES.lg,
+    fontFamily: 'Poppins-Bold',
+    color: COLORS.white,
+  },
+  deleteEventButton: {
+    marginLeft: SPACING.md,
+    backgroundColor: '#E74C3C',
+    borderRadius: BORDER_RADIUS.xl,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    ...SHADOWS.medium,
+  },
+  deleteEventButtonText: {
     fontSize: FONT_SIZES.lg,
     fontFamily: 'Poppins-Bold',
     color: COLORS.white,

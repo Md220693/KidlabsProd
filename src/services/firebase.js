@@ -1,4 +1,4 @@
-import { getDatabase, ref, onValue, off, set, remove, get, serverTimestamp, push, update } from '@react-native-firebase/database';
+import { getDatabase, ref, onValue, off, set, remove, get, serverTimestamp, push, update, query, orderByChild, equalTo } from '@react-native-firebase/database';
 import storage from '@react-native-firebase/storage';
 import auth from '@react-native-firebase/auth';
 import messaging from '@react-native-firebase/messaging';
@@ -93,7 +93,11 @@ export const checkFirebaseConnection = async () => {
       timeoutId = setTimeout(() => finish(false), 8000);
       unsubscribe = onValue(
         ref(database, '.info/connected'),
-        snapshot => finish(snapshot.val() === true),
+        snapshot => {
+          // The SDK can emit false before the socket is connected. Wait for
+          // a true signal instead of showing a false startup error.
+          if (snapshot.val() === true) finish(true);
+        },
         error => {
           console.error('Firebase connection listener error:', error);
           finish(false);
@@ -115,7 +119,7 @@ export const checkFirebaseConnection = async () => {
  */
 export const createRealTimeListener = (path, callback, errorCallback = null) => {
   try {
-    const dbRef = getDBRef(path);
+    const dbRef = typeof path === 'string' ? getDBRef(path) : path;
     
     const unsubscribe = onValue(dbRef, 
       (snapshot) => {
@@ -141,5 +145,5 @@ export const createRealTimeListener = (path, callback, errorCallback = null) => 
 };
 
 // Export database instance and other utilities
-export { database, storage, auth, messaging, ref, get, set, update, remove, push, onValue, off };
+export { database, storage, auth, messaging, ref, get, set, update, remove, push, onValue, off, query, orderByChild, equalTo };
 export default app;

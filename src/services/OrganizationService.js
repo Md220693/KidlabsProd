@@ -1,4 +1,4 @@
-import { ref, get, set, update, remove } from '@react-native-firebase/database';
+import { ref, get, set, update, remove, query, orderByChild, equalTo } from '@react-native-firebase/database';
 import { database, getServerTimestamp } from './firebase';
 import {
   ROLES,
@@ -62,10 +62,7 @@ class OrganizationService {
   static async getOrganization(organizerId) {
     if (!organizerId) return null;
 
-    const snapshot = await firstExistingSnapshot([
-      `Organizers/${organizerId}`,
-      `organizers/${organizerId}`,
-    ]);
+    const snapshot = await firstExistingSnapshot([`Organizers/${organizerId}`]);
     return snapshot ? snapshot.val() : null;
   }
 
@@ -95,7 +92,7 @@ class OrganizationService {
 
   static async countEvents(organizerId) {
     if (!organizerId) return 0;
-    const snapshot = await firstExistingSnapshot(['Events', 'events']);
+    const snapshot = await get(query(ref(database, 'Events'), orderByChild('organizerId'), equalTo(organizerId)));
     let count = 0;
     if (snapshot) {
       snapshot.forEach(child => {
@@ -220,7 +217,6 @@ class OrganizationService {
     if (!organizerId || !email) return null;
     const snapshot = await firstExistingSnapshot([
       `OrganizerInvitations/${organizerId}/${invitationKey(email)}`,
-      `organizerInvitations/${organizerId}/${invitationKey(email)}`,
     ]);
     return snapshot ? snapshot.val() : null;
   }

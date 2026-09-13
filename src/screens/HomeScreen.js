@@ -24,7 +24,6 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import EventCard from '../components/EventCard';
 import ModernDropdown from '../components/ModernDropdown';
-import FirebaseDebugger from '../components/FirebaseDebugger';
 import FilterModal from '../components/FilterModal';
 import HorizontalFilters from '../components/HorizontalFilters';
 import EventDetailModal from '../components/EventDetailModal';
@@ -428,7 +427,7 @@ const HomeScreen = ({ navigation }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              const result = await EventService.deleteEvent(event.id, user);
+              const result = await EventService.deleteEvent(event.id, user, event);
               if (result.success) {
                 Alert.alert('Success', 'Event deleted successfully');
               } else {

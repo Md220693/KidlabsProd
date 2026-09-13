@@ -1,4 +1,5 @@
 import { ref, get, set, update, push } from '@react-native-firebase/database';
+import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
 import { auth, database, checkFirebaseConnection, getServerTimestamp } from './firebase';
 import { User } from '../models/User';
 import OrganizationService from './OrganizationService';
@@ -19,7 +20,7 @@ const firstExistingSnapshot = async paths => {
 };
 
 class AuthService {
-  static async buildSessionUser(userId, email, profile = {}) {
+  static async buildSessionUser(userId, email, profile = {}, cachedData = {}) {
     const baseUser = new User({
       id: userId,
       email,
@@ -33,10 +34,10 @@ class AuthService {
     });
 
     const organization = baseUser.organizerId
-      ? await OrganizationService.getOrganization(baseUser.organizerId)
+      ? cachedData.organization || (await OrganizationService.getOrganization(baseUser.organizerId))
       : null;
     const subscription = baseUser.organizerId
-      ? await OrganizationService.getSubscription(baseUser.organizerId)
+      ? cachedData.subscription || (await OrganizationService.getSubscription(baseUser.organizerId))
       : null;
 
     const sessionUser = baseUser.toPublicObject();
@@ -96,23 +97,14 @@ class AuthService {
         };
       }
 
-      const existingInvitationRef = ref(database, 'OrganizerInvitations');
-      const invitationSnapshot = await get(existingInvitationRef);
-      let matchedInvitation = null;
-      if (invitationSnapshot.exists()) {
-        invitationSnapshot.forEach(orgSnapshot => {
-          if (matchedInvitation) return;
-          orgSnapshot.forEach(invitationSnapshotChild => {
-            const invitation = invitationSnapshotChild.val() || {};
-            if (normalizeEmail(invitation.email) === email) {
-              matchedInvitation = invitation;
-            }
-          });
-        });
-      }
+      const findInvitation = httpsCallable(getFunctions(), 'findInvitationByEmail');
+      const invitationResult = await findInvitation({ email });
+      const matchedInvitation = invitationResult.data?.invitation || null;
 
       const credential = await auth().createUserWithEmailAndPassword(email, password);
       const userId = credential.user.uid;
+      let cachedOrganization = null;
+      let cachedSubscription = null;
 
       const profile = new User({
         id: userId,
@@ -127,7 +119,12 @@ class AuthService {
       });
 
       if (matchedInvitation) {
-        await OrganizationService.acceptInvitationForUser(profile.toPublicObject(), matchedInvitation);
+        const invitationAcceptance = await OrganizationService.acceptInvitationForUser(
+          profile.toPublicObject(),
+          matchedInvitation,
+        );
+        cachedOrganization = invitationAcceptance.organization;
+        cachedSubscription = cachedOrganization?.subscription || null;
         await set(ref(database, `Users/${userId}`), {
           ...profile.toFirebaseObject(),
           role: matchedInvitation.role || ROLES.TEAM_MEMBER,
@@ -136,7 +133,18 @@ class AuthService {
           lastUpdated: getServerTimestamp(),
         });
       } else {
+        // Create the user's own profile first so organizer rules can verify the new owner.
+        await set(ref(database, `Users/${userId}`), {
+          ...profile.toFirebaseObject(),
+          role: ROLES.ORGANIZER_ADMIN,
+          organizerId: profile.organizerId,
+          createdAt: getServerTimestamp(),
+          lastUpdated: getServerTimestamp(),
+        });
+
         const organizerResult = await OrganizationService.ensureOrganizerForUser(profile.toPublicObject());
+        cachedOrganization = organizerResult.organization;
+        cachedSubscription = organizerResult.subscription;
         await set(ref(database, `Users/${userId}`), {
           ...profile.toFirebaseObject(),
           role: organizerResult.role || ROLES.ORGANIZER_ADMIN,
@@ -155,6 +163,9 @@ class AuthService {
           ...profile.toPublicObject(),
           role: matchedInvitation?.role || ROLES.ORGANIZER_ADMIN,
           organizerId: matchedInvitation?.organizerId || `org_${userId}`,
+        }, {
+          organization: cachedOrganization,
+          subscription: cachedSubscription,
         }),
       };
     } catch (error) {
@@ -206,7 +217,7 @@ class AuthService {
 
       const credential = await auth().signInWithEmailAndPassword(normalizedEmail, password);
       const userId = credential.user.uid;
-      const profileSnapshot = await firstExistingSnapshot([`Users/${userId}`, `users/${userId}`]);
+      const profileSnapshot = await firstExistingSnapshot([`Users/${userId}`]);
       const profile = profileSnapshot ? profileSnapshot.val() || {} : {};
 
       if (!profileSnapshot.exists()) {

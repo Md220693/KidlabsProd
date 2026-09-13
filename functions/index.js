@@ -1,6 +1,7 @@
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { getDatabase } = require('firebase-admin/database');
 const Stripe = require('stripe');
 const { getPlan } = require('./plans');
@@ -29,6 +30,29 @@ const stripeClient = () => {
 };
 
 const db = () => getDatabase();
+const adminAuth = () => getAuth();
+
+exports.findInvitationByEmail = onCall({ region: REGION }, async request => {
+  const email = String(request.data?.email || '').trim().toLowerCase();
+  if (!email) {
+    throw new HttpsError('invalid-argument', 'Email is required.');
+  }
+
+  const snapshot = await db().ref('OrganizerInvitations').get();
+  let invitation = null;
+  if (snapshot.exists()) {
+    snapshot.forEach(organizerSnapshot => {
+      if (invitation) return;
+      organizerSnapshot.forEach(invitationSnapshot => {
+        const candidate = invitationSnapshot.val() || {};
+        if (String(candidate.email || '').trim().toLowerCase() === email) {
+          invitation = candidate;
+        }
+      });
+    });
+  }
+  return { invitation };
+});
 
 const requireAuth = request => {
   if (!request.auth?.uid) {
@@ -41,6 +65,34 @@ const loadUser = async uid => {
   const snap = await db().ref(`Users/${uid}`).get();
   return snap.exists() ? { id: uid, ...snap.val() } : { id: uid };
 };
+
+const assertSuperAdmin = user => {
+  if (user.role !== 'super_admin' && !user.isAdmin) {
+    throw new HttpsError('permission-denied', 'Super admin access is required.');
+  }
+};
+
+exports.adminDeleteUser = onCall({ region: REGION }, async request => {
+  const uid = requireAuth(request);
+  const actor = await loadUser(uid);
+  assertSuperAdmin(actor);
+  const userId = request.data?.userId;
+  if (!userId || userId === uid) {
+    throw new HttpsError('invalid-argument', 'Choose another user to delete.');
+  }
+
+  const target = await loadUser(userId);
+  if (target.organizerId) {
+    await db().ref(`Organizers/${target.organizerId}/members/${userId}`).remove();
+  }
+  await db().ref(`Users/${userId}`).remove();
+  try {
+    await adminAuth().deleteUser(userId);
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') throw error;
+  }
+  return { success: true };
+});
 
 const assertCanManageOrganizer = (user, organizerId) => {
   if (!organizerId) {

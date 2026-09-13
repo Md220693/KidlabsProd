@@ -7,6 +7,7 @@ export {default as ProfileScreen} from './ProfileScreen';
 export {default as SubscriptionScreen} from './SubscriptionScreen';
 export {default as TeamManagementScreen} from './TeamManagementScreen';
 export {default as BillingScreen} from './BillingScreen';
+export {default as ManageUsersScreen} from './ManageUsersScreen';
 export {default as OrganizationSettingsScreen} from './OrganizationSettingsScreen';
 export {default as AnalyticsScreen} from './AnalyticsScreen';
 export {default as UnauthorizedScreen} from './UnauthorizedScreen';
