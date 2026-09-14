@@ -1,3 +1,14 @@
+// Firebase bookings use tickets/kidtickets; newer bookings use numberOfAdults/numberOfKids.
+const parseParticipantCount = value => {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
+};
+
+const getParticipantCount = (current, legacy) =>
+  parseParticipantCount(current) ?? parseParticipantCount(legacy) ?? 0;
+
 export class Booking {
   constructor(data = {}) {
     this.id = data.id || '';
@@ -17,8 +28,8 @@ export class Booking {
     this.bookingDate = data.bookingDate || data.bookedAt || '';
     this.bookedAt = data.bookedAt || data.bookingDate || '';
     this.status = data.status || 'confirmed'; // confirmed, cancelled, pending
-    this.numberOfAdults = data.numberOfAdults || 0;
-    this.numberOfKids = data.numberOfKids || 0;
+    this.numberOfAdults = getParticipantCount(data.numberOfAdults, data.tickets);
+    this.numberOfKids = getParticipantCount(data.numberOfKids, data.kidtickets);
     this.totalAmount = data.totalAmount || 0;
     this.paymentStatus = data.paymentStatus || 'pending'; // pending, paid, failed
     this.paymentMethod = data.paymentMethod || '';
