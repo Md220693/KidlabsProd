@@ -62,6 +62,7 @@ const AddEventScreen = ({ navigation, route }) => {
         city: event.city || '',
         price: event.price?.toString() || '',
         kidprice: event.kidprice?.toString() || '',
+        capacity: event.capacity ?? '',
         number: event.number || '',
         type: event.type || 'Eventi',
         
@@ -551,6 +552,23 @@ const AddEventScreen = ({ navigation, route }) => {
               </View>
               {errors.address && <Text style={styles.errorText}>{errors.address}</Text>}
             </View>
+          </View>
+
+          <View style={styles.sectionContainer}>
+            <Text style={styles.inputLabel}>{t('eventDetails.capacityOptional')}</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={[styles.modernInputWithIcon, errors.capacity && styles.inputError]}
+                accessibilityLabel={t('eventDetails.capacityOptional')}
+                placeholder={t('eventDetails.capacityNotSet')}
+                value={String(eventData.capacity)}
+                onChangeText={text => handleInputChange('capacity', text)}
+                keyboardType="number-pad"
+                editable={!loading}
+              />
+            </View>
+            <Text>{t('eventDetails.capacityHelp')}</Text>
+            {errors.capacity && <Text style={styles.errorText}>{t('eventDetails.capacityInvalid')}</Text>}
           </View>
 
           {/* Location & Date Row */}

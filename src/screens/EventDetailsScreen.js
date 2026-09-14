@@ -18,6 +18,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import EventService from '../services/EventService';
+import {getEventPlaces} from '../utils/eventPlaces';
 import { useAuth } from '../contexts/AuthContext';
 import { canDeleteEvent } from '../constants/accessControl';
 
@@ -34,6 +35,7 @@ const EventDetailsScreen = ({ navigation, route }) => {
   // State for bookings
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
+  const [bookingsError, setBookingsError] = useState(false);
   const [bookingCount, setBookingCount] = useState(0);
 
   // State for image loading
@@ -50,6 +52,7 @@ const EventDetailsScreen = ({ navigation, route }) => {
 
   // Get event ID from the event object
   const eventId = event.eventId || event.id;
+  const places = getEventPlaces(bookings, event.capacity);
 
   // Get all available images from the event
   const getAllEventImages = () => {
@@ -117,11 +120,14 @@ const EventDetailsScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (!eventId) {
       console.warn('No event ID provided');
+      setBookingsError(true);
       setLoadingBookings(false);
       return;
     }
 
     console.log('Setting up real-time bookings listener for event:', eventId);
+    setLoadingBookings(true);
+    setBookingsError(false);
 
     // Set up real-time listener for event bookings
     const unsubscribe = EventService.listenToEventBookings(
@@ -129,11 +135,13 @@ const EventDetailsScreen = ({ navigation, route }) => {
       (bookingsData) => {
         console.log(`Real-time bookings update: ${bookingsData.length} bookings`);
         setBookings(bookingsData);
+        setBookingsError(false);
         setBookingCount(bookingsData.length);
         setLoadingBookings(false);
       },
       (error) => {
         console.error('Real-time bookings listener error:', error);
+        setBookingsError(true);
         setLoadingBookings(false);
         setBookings([]);
         setBookingCount(0);
@@ -163,6 +171,7 @@ const EventDetailsScreen = ({ navigation, route }) => {
       city: event.city || '',
       price: event.price ? event.price.toString().replace('€', '') : '',
       kidprice: event.kidprice || event.kidPrice || '',
+      capacity: event.capacity ?? '',
       number: event.number || event.phone || '',
       type: event.type || event.category || 'Eventi',
 
@@ -561,6 +570,24 @@ const EventDetailsScreen = ({ navigation, route }) => {
               {event.isFree ? t('eventDetails.free') : event.price === '9999' ? 'Free' : "€" + event.price}
             </Text>
             <Text style={styles.costLabel}>{t('eventDetails.cost')}</Text>
+          </View>
+
+          <View style={styles.detailsContainer}>
+            {loadingBookings ? (
+              <ActivityIndicator accessibilityLabel={t('eventDetails.loadingPlaces')} color={COLORS.primary} />
+            ) : bookingsError ? (
+              <Text style={styles.detailValue}>{t('eventDetails.placesUnavailable')}</Text>
+            ) : (
+              <>
+                <Text style={styles.detailLabel}>{t('eventDetails.bookedPlaces')}</Text>
+                <Text style={styles.detailValue}>{places.booked}</Text>
+                <Text style={styles.detailLabel}>{t('eventDetails.availablePlaces')}</Text>
+                <Text style={styles.detailValue}>
+                  {places.available === null ? t('eventDetails.capacityNotSet') : places.available}
+                </Text>
+                <Text style={styles.detailLabel}>{t('eventDetails.placesHelp')}</Text>
+              </>
+            )}
           </View>
 
           {/* Description */}

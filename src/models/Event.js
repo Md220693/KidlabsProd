@@ -2,6 +2,8 @@
  * Event model class for data management and validation
  * Matches the exact Firebase database structure from Android app
  */
+import {parseCapacity} from '../utils/eventPlaces';
+
 export class Event {
   constructor(data = {}) {
     // Core identification
@@ -19,6 +21,7 @@ export class Event {
     this.number = data.number || ''; // Phone number
     this.type = data.type || 'Eventi';
     this.description = data.description || '';
+    this.capacity = data.capacity ?? '';
     
     // Image fields (exact Firebase keys)
     this.image_link1 = data.image_link1 || '';
@@ -47,6 +50,9 @@ export class Event {
    */
   validate() {
     const errors = {};
+    if (String(this.capacity).trim() !== '' && parseCapacity(this.capacity) === null) {
+      errors.capacity = 'Capacity must be a non-negative whole number';
+    }
 
     // Required fields validation
     if (!this.name?.trim()) {
@@ -186,6 +192,8 @@ export class Event {
       number: this.number || '',
       type: this.type || 'Eventi',
       description: this.description.trim(),
+      // Empty capacity removes an existing limit when an organizer clears it.
+      capacity: parseCapacity(this.capacity),
       
       // Image fields (exact Firebase keys)
       image_link1: this.image_link1 || '',

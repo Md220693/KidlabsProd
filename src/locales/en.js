@@ -281,6 +281,15 @@ export default {
 
   // Event Details Screen
   eventDetails: {
+    bookedPlaces: 'Booked places',
+    availablePlaces: 'Available places',
+    capacityOptional: 'Total places (optional)',
+    capacityNotSet: 'Capacity not set',
+    capacityHelp: 'Total adult and child places. Leave blank if no capacity is defined.',
+    capacityInvalid: 'Enter a non-negative whole number.',
+    placesHelp: 'Includes pending reservations. Cancelled bookings are excluded.',
+    loadingPlaces: 'Loading booked places',
+    placesUnavailable: 'Booked places could not be loaded. Reopen the event to try again.',
     modify: 'Modify Event',
     delete: 'Delete Event',
     date: 'Date',

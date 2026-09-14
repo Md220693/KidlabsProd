@@ -284,6 +284,15 @@ export default {
 
   // Event Details Screen
   eventDetails: {
+    bookedPlaces: 'Posti prenotati',
+    availablePlaces: 'Posti disponibili',
+    capacityOptional: 'Posti totali (facoltativo)',
+    capacityNotSet: 'Capienza non impostata',
+    capacityHelp: 'Posti totali per adulti e bambini. Lascia vuoto se la capienza non è definita.',
+    capacityInvalid: 'Inserisci un numero intero non negativo.',
+    placesHelp: 'Include le prenotazioni in attesa. Le prenotazioni annullate sono escluse.',
+    loadingPlaces: 'Caricamento posti prenotati',
+    placesUnavailable: 'Impossibile caricare i posti prenotati. Riapri l’evento per riprovare.',
     modify: 'Modifica evento',
     delete: 'Elimina evento',
     date: 'Data',
