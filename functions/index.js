@@ -5,6 +5,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getDatabase } = require('firebase-admin/database');
 const Stripe = require('stripe');
 const { getPlan } = require('./plans');
+const { createDeleteEventHandler } = require('./deleteEvent');
 
 initializeApp();
 
@@ -31,6 +32,11 @@ const stripeClient = () => {
 
 const db = () => getDatabase();
 const adminAuth = () => getAuth();
+
+exports.adminDeleteEvent = onCall(
+  { region: REGION },
+  createDeleteEventHandler(db, HttpsError),
+);
 
 exports.findInvitationByEmail = onCall({ region: REGION }, async request => {
   const email = String(request.data?.email || '').trim().toLowerCase();

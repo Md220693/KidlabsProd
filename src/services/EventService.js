@@ -1,4 +1,5 @@
 import { ref, get, set, push, update, remove } from '@react-native-firebase/database';
+import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
 import { database, getServerTimestamp, createRealTimeListener, getDBRef, storage, query, orderByChild, equalTo } from './firebase';
 import { Event } from '../models/Event';
 import OrganizationService from './OrganizationService';
@@ -199,26 +200,16 @@ class EventService {
       if (!canDeleteEvent(actor)) {
         return { success: false, message: 'You do not have permission to delete events.' };
       }
-      // The caller already loaded this event. Avoid a second protected read
-      // before the delete; Firebase rules still enforce the final write.
-      const existingEvent = knownEvent || await this.getEvent(eventId);
-      if (!canAccessOrganizerData(actor, existingEvent?.organizerId)) {
+      if (knownEvent && !canAccessOrganizerData(actor, knownEvent.organizerId)) {
         return { success: false, message: "You cannot delete another organizer's event." };
       }
-      // Delete event and all its bookings in a batch operation
-      const updates = {};
-      updates[`Events/${eventId}`] = null;
-      updates[`BookedEvents/${eventId}`] = null;
-      if (existingEvent?.organizerId) {
-        updates[`Organizers/${existingEvent.organizerId}/events/${eventId}`] = null;
-      }
-      
-      await update(getDBRef(), updates);
-      console.log('Event deleted:', eventId);
-      return { success: true, message: 'Event deleted successfully' };
+      // The backend verifies the signed-in user's stored role and event ownership.
+      const deleteEvent = httpsCallable(getFunctions(undefined, 'us-central1'), 'adminDeleteEvent');
+      const result = await deleteEvent({ eventId });
+      return result.data;
     } catch (error) {
       console.error('Error deleting event:', error);
-      return { success: false, message: 'Failed to delete event' };
+      return { success: false, message: error.message || 'Failed to delete event' };
     }
   }
 
